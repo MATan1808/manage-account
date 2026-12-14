@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.5.1 (2026-12-14)
+- [IMPROVE] Tách biệt hoàn toàn giao diện 3 tab: **Quota Tracker** (lưới thẻ 2 cột), **Accounts** (bảng quản lý gói, hạn dùng, người giữ & Chrome Profile), và **Usage & Token** (4 thẻ tổng quan + bảng thống kê tiêu hao token).
+
 ## v1.5.0 (2026-12-14)
 - [NEW] Tự động ghi nhận lượng token tiêu hao vào `usage_logs` (tách riêng **Anh Tân** vs **Người khác**) mỗi khi `%` quota giảm giữa các lần đồng bộ.
 - [NEW] Bổ sung nút **Nhập từ 9Router** (`electron/nineRouterImport.ts`) đọc trực tiếp tài khoản & token Antigravity từ `%APPDATA%\9router\db\data.sqlite`.

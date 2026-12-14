@@ -24,9 +24,11 @@ import type {
 } from '../electron/types';
 import { AccountCard } from './components/AccountCard';
 import { AccountModal } from './components/AccountModal';
+import { AccountsTable } from './components/AccountsTable';
 import { BundleModal } from './components/BundleModal';
 import { ConnectModal } from './components/ConnectModal';
 import { SummaryBar } from './components/SummaryBar';
+import { UsageTable } from './components/UsageTable';
 
 type NavTab = 'quota' | 'accounts' | 'usage';
 type SortMode = 'default' | 'high_quota' | 'expiring_first';
@@ -232,7 +234,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.4.0 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.5.1 · 9r Edition</div>
           </div>
         </div>
 
@@ -403,7 +405,7 @@ export default function App(): React.ReactElement {
               </div>
             </div>
 
-            {/* 2-Column Account Quota Grid (9Router Quota Tracker style) */}
+            {/* Tab Content */}
             {filteredAccounts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-800 bg-[#121216] p-12 text-center">
                 <p className="text-sm font-medium text-zinc-300">Chưa có tài khoản nào</p>
@@ -411,7 +413,7 @@ export default function App(): React.ReactElement {
                   Bấm <b>Đăng nhập Google</b> để kết nối tài khoản chuẩn 9Router hoặc <b>Gắn Chrome Profile</b> ({chromeProfiles.length} profiles sẵn có).
                 </p>
               </div>
-            ) : (
+            ) : activeTab === 'quota' ? (
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                 {filteredAccounts.map((acc) => (
                   <AccountCard
@@ -428,6 +430,20 @@ export default function App(): React.ReactElement {
                   />
                 ))}
               </div>
+            ) : activeTab === 'accounts' ? (
+              <AccountsTable
+                accounts={filteredAccounts}
+                onEdit={(a) => {
+                  setEditingAccount(a);
+                  setAccountModalOpen(true);
+                }}
+                onDelete={handleDelete}
+                onSync={handleSyncOne}
+                onOpenChrome={handleOpenChrome}
+                onOpenGoogleSession={handleOpenGoogleSession}
+              />
+            ) : (
+              <UsageTable accounts={filteredAccounts} />
             )}
           </div>
         </main>
