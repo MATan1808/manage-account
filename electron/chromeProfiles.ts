@@ -60,12 +60,14 @@ function findChromeExecutable(): string | null {
   return 'google-chrome';
 }
 
-export function openChromeProfile(profileDirName: string): { ok: boolean; message?: string } {
+export function openChromeProfile(profileDirName: string, url?: string): { ok: boolean; message?: string } {
   const exe = findChromeExecutable();
   if (!exe) {
     return { ok: false, message: 'Không tìm thấy Google Chrome trên máy.' };
   }
-  const args = profileDirName ? [`--profile-directory=${profileDirName}`] : [];
+  const args: string[] = [];
+  if (profileDirName) args.push(`--profile-directory=${profileDirName}`);
+  if (url) args.push(url);
   const child = spawn(exe, args, {
     detached: true,
     stdio: 'ignore'

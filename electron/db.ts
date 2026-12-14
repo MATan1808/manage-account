@@ -412,6 +412,20 @@ export class AccountDatabase {
     return rows.map((r) => this.mapAccountRow(r));
   }
 
+  getSetting(key: string): string | null {
+    const row = this.queryOne<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [key]);
+    return row ? row.value : null;
+  }
+
+  setSetting(key: string, value: string): void {
+    this.db.run(
+      `INSERT INTO app_settings (key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [key, value]
+    );
+    this.persist();
+  }
+
   getSummary(): DashboardSummary {
     const accounts = this.getAllAccounts();
     const activeAnti = accounts.find((a) => a.isActiveAntigravity);

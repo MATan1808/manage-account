@@ -18,6 +18,7 @@ import type {
 import { AccountCard } from './components/AccountCard';
 import { AccountModal } from './components/AccountModal';
 import { BundleModal } from './components/BundleModal';
+import { ConnectModal } from './components/ConnectModal';
 import { SummaryBar } from './components/SummaryBar';
 
 const EMPTY_SUMMARY: DashboardSummary = {
@@ -38,6 +39,7 @@ export default function App(): React.ReactElement {
   const [onlyQuota5h, setOnlyQuota5h] = useState(false);
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<AccountRecord | null>(null);
   const [bundleModal, setBundleModal] = useState<{ open: boolean; mode: 'export' | 'import' }>({
     open: false,
@@ -198,7 +200,7 @@ export default function App(): React.ReactElement {
               <Download className="h-3.5 w-3.5 text-amber-400" /> Xuất Backup
             </button>
             <button
-              onClick={handleLoginWithGoogle}
+              onClick={() => setConnectModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
             >
               <LogIn className="h-3.5 w-3.5" /> Đăng nhập Google
@@ -294,6 +296,17 @@ export default function App(): React.ReactElement {
         onClose={() => setAccountModalOpen(false)}
         onSaveCreate={handleSaveCreate}
         onSaveUpdate={handleSaveUpdate}
+      />
+
+      <ConnectModal
+        open={connectModalOpen}
+        chromeProfiles={chromeProfiles}
+        onClose={() => setConnectModalOpen(false)}
+        onConnected={(acc) => {
+          void refreshData();
+          showToast(`Đã kết nối thành công ${acc.email}`);
+        }}
+        onFallbackSessionLogin={handleLoginWithGoogle}
       />
 
       <BundleModal

@@ -1,17 +1,34 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { AntigravityWatcher, extractActiveEmailFromState } from './antigravityWatcher';
 import { deserializeBundle, serializeBundle } from './bundleCrypto';
 import { openChromeProfile, scanChromeProfiles } from './chromeProfiles';
 import { AccountDatabase } from './db';
 import { loginAndExtractGoogleAccount, openAndSyncAccountSession } from './googleSession';
-import { AccountRecord, CreateAccountInput, UpdateAccountInput } from './types';
+import {
+  buildGoogleAuthUrl,
+  exchangeCodeForUser,
+  generatePkcePair,
+  LocalOAuthCallbackServer,
+  parseCallbackUrl
+} from './oauthServer';
+import { AccountRecord, CreateAccountInput, OAuthClientSettings, UpdateAccountInput } from './types';
 
 let mainWindow: BrowserWindow | null = null;
 let db: AccountDatabase;
 let watcher: AntigravityWatcher | null = null;
 let syncTimer: NodeJS.Timeout | null = null;
+const oauthServer = new LocalOAuthCallbackServer();
+let pendingOAuth: {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  state: string;
+  codeVerifier: string;
+  chromeProfileDir: string;
+} | null = null;
 
 function broadcastAccounts(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -158,6 +175,103 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('chrome:scan', () => scanChromeProfiles());
   ipcMain.handle('chrome:open', (_e, profileDir: string) => openChromeProfile(profileDir));
+  ipcMain.handle('chrome:openUrl', (_e, url: string, profileDir?: string) =>
+    openChromeProfile(profileDir || '', url)
+  );
+
+  ipcMain.handle('oauth:getSettings', (): OAuthClientSettings => ({
+    clientId: db.getSetting('oauth_client_id') || '',
+    clientSecret: db.getSetting('oauth_client_secret') || ''
+  }));
+
+  ipcMain.handle('oauth:saveSettings', (_e, settings: OAuthClientSettings) => {
+    db.setSetting('oauth_client_id', settings.clientId.trim());
+    db.setSetting('oauth_client_secret', settings.clientSecret.trim());
+  });
+
+  const completeOAuthWithCode = async (code: string): Promise<AccountRecord> => {
+    if (!pendingOAuth) {
+      throw new Error('Không có phiên OAuth nào đang chờ.');
+    }
+    const ctx = pendingOAuth;
+    pendingOAuth = null;
+    await oauthServer.stop();
+
+    const user = await exchangeCodeForUser({
+      code,
+      clientId: ctx.clientId,
+      clientSecret: ctx.clientSecret,
+      redirectUri: ctx.redirectUri,
+      codeVerifier: ctx.codeVerifier
+    });
+
+    const existing = db.getAllAccounts().find((a) => a.email.toLowerCase() === user.email.toLowerCase());
+    const saved = existing
+      ? db.updateAccount({
+          id: existing.id,
+          displayName: user.displayName,
+          chromeProfileDir: ctx.chromeProfileDir || existing.chromeProfileDir,
+          status: 'active'
+        })
+      : db.createAccount({
+          email: user.email,
+          displayName: user.displayName,
+          planTier: 'free',
+          billingType: 'free',
+          chromeProfileDir: ctx.chromeProfileDir,
+          assignedTo: 'Anh Tân'
+        });
+
+    broadcastAccounts();
+    return saved;
+  };
+
+  ipcMain.handle('oauth:start', async (_e, chromeProfileDir?: string) => {
+    const clientId = db.getSetting('oauth_client_id') || '';
+    const clientSecret = db.getSetting('oauth_client_secret') || '';
+    if (!clientId) {
+      throw new Error('Chưa cấu hình Google OAuth Client ID. Vui lòng nhập Client ID trong mục Cài đặt OAuth.');
+    }
+
+    const state = crypto.randomBytes(16).toString('hex');
+    const { codeVerifier, codeChallenge } = generatePkcePair();
+    const { redirectUri } = await oauthServer.start(state, (code) => {
+      void completeOAuthWithCode(code).then((acc) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('oauth:completed', acc);
+        }
+      });
+    });
+
+    const authUrl = buildGoogleAuthUrl({
+      clientId,
+      redirectUri,
+      state,
+      codeChallenge
+    });
+
+    pendingOAuth = {
+      clientId,
+      clientSecret,
+      redirectUri,
+      state,
+      codeVerifier,
+      chromeProfileDir: chromeProfileDir || ''
+    };
+
+    openChromeProfile(chromeProfileDir || '', authUrl);
+    return { authUrl, redirectUri };
+  });
+
+  ipcMain.handle('oauth:submitCallback', async (_e, callbackUrl: string) => {
+    const parsed = parseCallbackUrl(callbackUrl);
+    return completeOAuthWithCode(parsed.code);
+  });
+
+  ipcMain.handle('oauth:cancel', async () => {
+    pendingOAuth = null;
+    await oauthServer.stop();
+  });
 
   ipcMain.handle('bundle:export', async (_e, payload: { accountIds: string[]; password?: string }) => {
     const all = db.getAllAccounts();

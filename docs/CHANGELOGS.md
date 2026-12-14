@@ -1,5 +1,9 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.2.0 (2026-12-14)
+- [NEW] Xây dựng luồng **Connect Google / Antigravity** chuẩn phong cách **9Router** (`electron/oauthServer.ts`, `src/components/ConnectModal.tsx`): Local OAuth2 PKCE Callback Server (`http://127.0.0.1:<port>/callback`), mở đúng Chrome Profile để chọn tài khoản 1 click, kèm Step 1 Copy URL & Step 2 Paste Callback URL thủ công.
+- [NEW] Thêm cấu hình `OAuth Client ID / Client Secret` lưu trong `app_settings` (SQLite) và bổ sung unit test cho OAuth2 PKCE helpers.
+
 ## v1.1.0 (2026-12-14)
 - [NEW] Thêm luồng **Đăng nhập Google** trực tiếp qua cửa sổ phiên cô lập (`electron/googleSession.ts`), tự động nhận diện email, tên hiển thị và gói (`Free / Plus / Pro / Ultra`) từ phiên đã đăng nhập.
 - [NEW] Lưu `session_partition` riêng cho từng tài khoản trong SQLite và bổ sung nút **Phiên Google** trên từng thẻ tài khoản để mở lại nhanh không cần nhập lại mật khẩu.

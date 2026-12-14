@@ -7,6 +7,17 @@ const api: ManageAccountApi = {
   createAccount: (input) => ipcRenderer.invoke('accounts:create', input),
   loginWithGoogle: () => ipcRenderer.invoke('google:login'),
   openGoogleSession: (accountId) => ipcRenderer.invoke('google:openSession', accountId),
+  getOAuthSettings: () => ipcRenderer.invoke('oauth:getSettings'),
+  saveOAuthSettings: (settings) => ipcRenderer.invoke('oauth:saveSettings', settings),
+  startOAuthConnect: (chromeProfileDir) => ipcRenderer.invoke('oauth:start', chromeProfileDir),
+  submitOAuthCallbackUrl: (callbackUrl) => ipcRenderer.invoke('oauth:submitCallback', callbackUrl),
+  cancelOAuthConnect: () => ipcRenderer.invoke('oauth:cancel'),
+  onOAuthCompleted: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, acc: AccountRecord) => cb(acc);
+    ipcRenderer.on('oauth:completed', listener);
+    return () => ipcRenderer.removeListener('oauth:completed', listener);
+  },
+  openUrlInChrome: (url, profileDir) => ipcRenderer.invoke('chrome:openUrl', url, profileDir),
   updateAccount: (input) => ipcRenderer.invoke('accounts:update', input),
   deleteAccount: (id) => ipcRenderer.invoke('accounts:delete', id),
   syncAccountNow: (id) => ipcRenderer.invoke('accounts:syncOne', id),

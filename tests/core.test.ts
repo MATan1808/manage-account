@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { deserializeBundle, serializeBundle } from '../electron/bundleCrypto';
 import { scanChromeProfiles } from '../electron/chromeProfiles';
 import { AccountDatabase } from '../electron/db';
+import { buildGoogleAuthUrl, generatePkcePair, parseCallbackUrl } from '../electron/oauthServer';
 
 describe('AccountDatabase & Real-time Sync', () => {
   it('creates accounts, updates models dynamically when tier changes, and tracks active Antigravity account', async () => {
@@ -110,5 +111,26 @@ describe('Chrome Profile Scanner', () => {
     expect(profiles[1].userName).toBe('tanma@gmail.com');
 
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+});
+
+describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
+  it('generates PKCE pair, builds Google Auth URL, and parses callback URL', () => {
+    const { codeVerifier, codeChallenge } = generatePkcePair();
+    expect(codeVerifier.length).toBeGreaterThan(20);
+    expect(codeChallenge.length).toBeGreaterThan(20);
+
+    const authUrl = buildGoogleAuthUrl({
+      clientId: 'test-client.apps.googleusercontent.com',
+      redirectUri: 'http://127.0.0.1:20129/callback',
+      state: 'abc123',
+      codeChallenge
+    });
+    expect(authUrl).toContain('accounts.google.com/o/oauth2/v2/auth');
+    expect(authUrl).toContain('code_challenge_method=S256');
+
+    const parsed = parseCallbackUrl('http://127.0.0.1:20129/callback?code=4/0Axyz&state=abc123');
+    expect(parsed.code).toBe('4/0Axyz');
+    expect(parsed.state).toBe('abc123');
   });
 });

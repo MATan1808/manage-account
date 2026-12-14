@@ -104,6 +104,16 @@ export interface DashboardSummary {
   totalTokensOthers: number;
 }
 
+export interface OAuthClientSettings {
+  clientId: string;
+  clientSecret: string;
+}
+
+export interface OAuthFlowSession {
+  authUrl: string;
+  redirectUri: string;
+}
+
 export interface GoogleLoginResult {
   email: string;
   displayName: string;
@@ -118,6 +128,13 @@ export interface ManageAccountApi {
   createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
   loginWithGoogle: () => Promise<GoogleLoginResult | null>;
   openGoogleSession: (accountId: string) => Promise<AccountRecord | null>;
+  getOAuthSettings: () => Promise<OAuthClientSettings>;
+  saveOAuthSettings: (settings: OAuthClientSettings) => Promise<void>;
+  startOAuthConnect: (chromeProfileDir?: string) => Promise<OAuthFlowSession>;
+  submitOAuthCallbackUrl: (callbackUrl: string) => Promise<AccountRecord>;
+  cancelOAuthConnect: () => Promise<void>;
+  onOAuthCompleted: (cb: (account: AccountRecord) => void) => () => void;
+  openUrlInChrome: (url: string, profileDir?: string) => Promise<{ ok: boolean; message?: string }>;
   updateAccount: (input: UpdateAccountInput) => Promise<AccountRecord>;
   deleteAccount: (id: string) => Promise<void>;
   syncAccountNow: (id: string) => Promise<AccountRecord>;
