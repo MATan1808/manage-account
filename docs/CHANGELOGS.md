@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.4.3 (2026-12-14)
+- [IMPROVE] Hiển thị rõ `Paid` / `Free` ngay trên badge gói của từng thẻ (`Pro · Paid`, `Pro · Free`, `Free · Free`), giữ nguyên nhãn `billing_type` khi đồng bộ quota real-time và bổ sung bộ lọc `Paid & Free`.
+
 ## v1.4.2 (2026-12-14)
 - [NEW] Tự động liên kết với Antigravity trên máy qua `%APPDATA%\Antigravity\app_storage.json` (`agy.onboarding.lastLoginUsername`): khi anh đổi tài khoản trên Antigravity, app tự động bắt đúng email và chuyển badge `Active Anti` theo thời gian thực.
 

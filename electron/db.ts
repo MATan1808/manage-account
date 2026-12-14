@@ -305,18 +305,16 @@ export class AccountDatabase {
 
   applyLiveQuotaBuckets(accountId: string, quota: AntigravityQuotaResult): AccountRecord {
     const nowIso = new Date().toISOString();
-    const billing: BillingType = quota.planTier === 'free' ? 'free' : 'paid';
 
     this.db.run(
       `UPDATE accounts SET
         plan_tier = ?,
-        billing_type = ?,
         status = 'active',
         quota_buckets = ?,
         last_synced_at = ?,
         updated_at = ?
       WHERE id = ?`,
-      [quota.planTier, billing, JSON.stringify(quota.buckets), nowIso, nowIso, accountId]
+      [quota.planTier, JSON.stringify(quota.buckets), nowIso, nowIso, accountId]
     );
 
     this.syncModelsForTier(accountId, quota.planTier);

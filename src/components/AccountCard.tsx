@@ -103,7 +103,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                 {account.displayName || 'Antigravity'}
               </span>
               <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${tierStyle.badge}`}>
-                {tierStyle.label}
+                {tierStyle.label} · {account.billingType === 'paid' ? 'Paid' : 'Free'}
               </span>
               {account.isActiveAntigravity && (
                 <span className="rounded bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   AccountRecord,
+  BillingType,
   ChromeProfileInfo,
   CreateAccountInput,
   DashboardSummary,
@@ -43,6 +44,7 @@ export default function App(): React.ReactElement {
   const [chromeProfiles, setChromeProfiles] = useState<ChromeProfileInfo[]>([]);
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | PlanTier>('all');
+  const [billingFilter, setBillingFilter] = useState<'all' | BillingType>('all');
   const [onlyQuota5h, setOnlyQuota5h] = useState(false);
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -85,6 +87,7 @@ export default function App(): React.ReactElement {
     const q = search.trim().toLowerCase();
     return accounts.filter((a) => {
       if (tierFilter !== 'all' && a.planTier !== tierFilter) return false;
+      if (billingFilter !== 'all' && a.billingType !== billingFilter) return false;
       if (onlyQuota5h) {
         const hasQuota = a.models.some((m) => m.isAvailable && m.quota5hLimit > 0 && m.quota5hUsed < m.quota5hLimit);
         if (!hasQuota) return false;
@@ -96,7 +99,7 @@ export default function App(): React.ReactElement {
         a.assignedTo.toLowerCase().includes(q)
       );
     });
-  }, [accounts, search, tierFilter, onlyQuota5h]);
+  }, [accounts, search, tierFilter, billingFilter, onlyQuota5h]);
 
   const handleSaveCreate = async (input: CreateAccountInput) => {
     await window.manageAccountApi.createAccount(input);
@@ -302,6 +305,16 @@ export default function App(): React.ReactElement {
                   <option value="pro">Pro</option>
                   <option value="plus">Plus</option>
                   <option value="free">Free</option>
+                </select>
+
+                <select
+                  value={billingFilter}
+                  onChange={(e) => setBillingFilter(e.target.value as 'all' | BillingType)}
+                  className="rounded-lg border border-zinc-800 bg-[#121216] px-3 py-1.5 text-zinc-200 outline-none focus:border-orange-500"
+                >
+                  <option value="all">Paid &amp; Free</option>
+                  <option value="paid">Chỉ Paid</option>
+                  <option value="free">Chỉ Free</option>
                 </select>
 
                 <button

@@ -160,10 +160,11 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     expect(quota.buckets).toHaveLength(4);
 
     const db = await AccountDatabase.create(':memory:');
-    const acc = db.createAccount({ email: 'pro@360.org.vn', displayName: 'Pro User' });
+    const acc = db.createAccount({ email: 'pro@360.org.vn', displayName: 'Pro User', billingType: 'free' });
     const updated = db.applyLiveQuotaBuckets(acc.id, quota);
 
     expect(updated.planTier).toBe('pro');
+    expect(updated.billingType).toBe('free');
     const claudeModel = updated.models.find((m) => m.modelId === 'claude-opus-5-5-medium');
     expect(claudeModel?.isAvailable).toBe(true);
     expect(Math.round(((claudeModel!.quota5hLimit - claudeModel!.quota5hUsed) / claudeModel!.quota5hLimit) * 100)).toBe(75);
