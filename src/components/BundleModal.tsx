@@ -49,8 +49,8 @@ export const BundleModal: React.FC<BundleModalProps> = ({ open, mode, onClose, o
         <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
           <p className="text-xs leading-relaxed text-zinc-400">
             {mode === 'export'
-              ? 'Xuất danh sách tài khoản, nhãn người dùng và cấu hình Chrome Profile sang máy khác hoặc lưu dự phòng trước khi cài lại Windows.'
-              : 'Khôi phục danh sách tài khoản từ file .macc. Lưu ý: Chrome trên Windows mã hóa cookie theo máy (DPAPI), nên sang máy mới có thể cần đăng nhập lại 1 lần nếu Google yêu cầu.'}
+              ? 'Xuất danh sách tài khoản, nhãn người dùng và cấu hình Chrome Profile. Nhập mật khẩu AES-256 bên dưới để lưu kèm luôn OAuth Token (cài lại Win xong nhập lại là tự kéo quota ngay).'
+              : 'Khôi phục danh sách tài khoản từ file .macc và tự động đồng bộ lại quota nếu có token. Lưu ý: Chrome trên Windows mã hóa cookie theo máy (DPAPI), nên sang Windows mới cần đăng nhập lại trên trình duyệt Chrome.'}
           </p>
 
           <div>

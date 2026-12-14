@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.5.2 (2026-12-14)
+- [NEW] Hỗ trợ lưu kèm `refreshToken` được mã hóa AES-256-GCM trong file backup `.macc` (chỉ lưu khi đặt mật khẩu) và tự động đồng bộ lại toàn bộ quota 5h/Weekly ngay khi Import sang máy mới hoặc sau khi cài lại Windows.
+
 ## v1.5.1 (2026-12-14)
 - [IMPROVE] Tách biệt hoàn toàn giao diện 3 tab: **Quota Tracker** (lưới thẻ 2 cột), **Accounts** (bảng quản lý gói, hạn dùng, người giữ & Chrome Profile), và **Usage & Token** (4 thẻ tổng quan + bảng thống kê tiêu hao token).
 

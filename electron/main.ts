@@ -338,7 +338,15 @@ function registerIpcHandlers(): void {
 
     if (result.canceled || !result.filePath) return null;
 
-    const buffer = serializeBundle(selected, payload.password);
+    const bundleItems = selected.map((acc) => {
+      const tokens = db.getAccountTokens(acc.id);
+      return {
+        account: acc,
+        refreshToken: tokens?.refreshToken || undefined,
+        projectId: tokens?.projectId || undefined
+      };
+    });
+    const buffer = serializeBundle(bundleItems, payload.password);
     fs.writeFileSync(result.filePath, buffer);
     return {
       filePath: result.filePath,
@@ -359,16 +367,24 @@ function registerIpcHandlers(): void {
     const raw = fs.readFileSync(result.filePaths[0]);
     const bundle = deserializeBundle(raw, payload.password);
 
-    const existingEmails = new Set(db.getAllAccounts().map((a) => a.email.toLowerCase()));
     let importedCount = 0;
     let skippedCount = 0;
 
     for (const entry of bundle.accounts) {
-      if (existingEmails.has(entry.email.toLowerCase())) {
+      const existing = db.getAllAccounts().find((a) => a.email.toLowerCase() === entry.email.toLowerCase());
+      if (existing) {
+        if (entry.refreshToken) {
+          db.saveAccountTokens(existing.id, {
+            accessToken: '',
+            refreshToken: entry.refreshToken,
+            projectId: entry.projectId || 'aicode-consumers'
+          });
+          await evaluateRealtimeStatus(existing);
+        }
         skippedCount++;
         continue;
       }
-      db.createAccount({
+      const created = db.createAccount({
         email: entry.email,
         displayName: entry.displayName,
         planTier: entry.planTier,
@@ -379,6 +395,14 @@ function registerIpcHandlers(): void {
         chromeProfileDir: entry.chromeProfileDir,
         notes: entry.notes
       });
+      if (entry.refreshToken) {
+        db.saveAccountTokens(created.id, {
+          accessToken: '',
+          refreshToken: entry.refreshToken,
+          projectId: entry.projectId || 'aicode-consumers'
+        });
+        await evaluateRealtimeStatus(created);
+      }
       importedCount++;
     }
 

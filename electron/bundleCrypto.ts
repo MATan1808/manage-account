@@ -11,6 +11,14 @@ export interface ExportedAccountEntry {
   assignedTo: string;
   chromeProfileDir: string;
   notes: string;
+  refreshToken?: string;
+  projectId?: string;
+}
+
+export interface BundleAccountInput {
+  account: AccountRecord;
+  refreshToken?: string;
+  projectId?: string;
 }
 
 export interface BundlePayload {
@@ -34,26 +42,37 @@ interface PlainEnvelope {
   payload: BundlePayload;
 }
 
-export function serializeBundle(accounts: AccountRecord[], password?: string): Buffer {
+export function serializeBundle(
+  items: Array<AccountRecord | BundleAccountInput>,
+  password?: string
+): Buffer {
+  const hasPassword = Boolean(password && password.trim().length > 0);
   const payload: BundlePayload = {
     version: 1,
     exportedAt: new Date().toISOString(),
     dpapiNotice:
       'Chrome trên Windows mã hóa cookie bằng Windows DPAPI. Khi chuyển sang máy mới hoặc cài lại Windows, hãy mở Chrome Profile từ app và đăng nhập lại 1 lần nếu Google yêu cầu xác minh.',
-    accounts: accounts.map((a) => ({
-      email: a.email,
-      displayName: a.displayName,
-      planTier: a.planTier,
-      billingType: a.billingType,
-      planStartAt: a.planStartAt,
-      planExpiresAt: a.planExpiresAt,
-      assignedTo: a.assignedTo,
-      chromeProfileDir: a.chromeProfileDir,
-      notes: a.notes
-    }))
+    accounts: items.map((item) => {
+      const a = 'account' in item ? item.account : item;
+      const refreshToken = 'account' in item ? item.refreshToken : undefined;
+      const projectId = 'account' in item ? item.projectId : undefined;
+      return {
+        email: a.email,
+        displayName: a.displayName,
+        planTier: a.planTier,
+        billingType: a.billingType,
+        planStartAt: a.planStartAt,
+        planExpiresAt: a.planExpiresAt,
+        assignedTo: a.assignedTo,
+        chromeProfileDir: a.chromeProfileDir,
+        notes: a.notes,
+        // Only include refreshToken when encrypted with AES-256-GCM
+        ...(hasPassword && refreshToken ? { refreshToken, projectId: projectId || 'aicode-consumers' } : {})
+      };
+    })
   };
 
-  if (!password || password.trim().length === 0) {
+  if (!hasPassword || !password) {
     const plain: PlainEnvelope = { encrypted: false, payload };
     return Buffer.from(JSON.stringify(plain, null, 2), 'utf-8');
   }

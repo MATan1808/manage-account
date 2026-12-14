@@ -82,13 +82,18 @@ describe('Bundle Export / Import Encryption', () => {
       chromeProfileDir: 'Profile 3'
     });
 
-    const encrypted = serializeBundle([acc], 'secret-pass-123');
+    const plain = serializeBundle([{ account: acc, refreshToken: 'secret-ref' }]);
+    const plainRestored = deserializeBundle(plain);
+    expect(plainRestored.accounts[0].refreshToken).toBeUndefined();
+
+    const encrypted = serializeBundle([{ account: acc, refreshToken: 'secret-ref', projectId: 'proj-1' }], 'secret-pass-123');
     expect(() => deserializeBundle(encrypted, 'wrong-pass')).toThrow();
 
     const restored = deserializeBundle(encrypted, 'secret-pass-123');
     expect(restored.accounts).toHaveLength(1);
     expect(restored.accounts[0].email).toBe('ultra@360.org.vn');
     expect(restored.accounts[0].chromeProfileDir).toBe('Profile 3');
+    expect(restored.accounts[0].refreshToken).toBe('secret-ref');
 
     db.close();
   });
