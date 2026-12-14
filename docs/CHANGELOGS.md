@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.4.0 (2026-12-14)
+- [IMPROVE] Thiết kế lại toàn bộ giao diện theo đúng bố cục **9Router Quota Tracker**: Sidebar trái (`Quota Tracker`, `Accounts`, `Usage & Token`, `Backup`), lưới thẻ 2 cột, mỗi thẻ hiển thị từng dòng quota (`Gemini (5h)`, `Claude & GPT (5h)`, `Gemini (Weekly)`, `Claude & GPT (Weekly)`) kèm thanh tiến trình màu, `%` còn lại và đồng hồ đếm ngược reset (`in Xh Ym`).
+
 ## v1.3.0 (2026-12-14)
 - [NEW] Tích hợp sẵn cấu hình OAuth Google Antigravity của **9Router** (`electron/antigravityQuota.ts`), mở Chrome đăng nhập ngay 1 click không cần tự điền Client ID.
 - [NEW] Kết nối trực tiếp API real-time `retrieveUserQuotaSummary` để lấy gói thực tế (`Pro` / `Free`), phần trăm quota **5 giờ** & **1 tuần** cho từng nhóm model (`Claude`, `Gemini`) và thời điểm reset.
