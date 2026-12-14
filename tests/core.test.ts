@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { extractActiveEmailFromState } from '../electron/antigravityWatcher';
 import { parseAntigravityQuotaResponse } from '../electron/antigravityQuota';
 import { deserializeBundle, serializeBundle } from '../electron/bundleCrypto';
 import { scanChromeProfiles } from '../electron/chromeProfiles';
@@ -167,5 +168,17 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     expect(claudeModel?.isAvailable).toBe(true);
     expect(Math.round(((claudeModel!.quota5hLimit - claudeModel!.quota5hUsed) / claudeModel!.quota5hLimit) * 100)).toBe(75);
     db.close();
+  });
+
+  it('extracts active Antigravity email from app_storage.json', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anti-storage-'));
+    const storageFile = path.join(tmpDir, 'app_storage.json');
+    fs.writeFileSync(
+      storageFile,
+      JSON.stringify({ 'agy.onboarding.lastLoginUsername': 'MineChat14@gmail.com' })
+    );
+
+    expect(extractActiveEmailFromState(storageFile)).toBe('minechat14@gmail.com');
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

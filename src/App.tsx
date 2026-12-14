@@ -152,12 +152,6 @@ export default function App(): React.ReactElement {
     }
   };
 
-  const handleSetActiveAnti = async (email: string) => {
-    await window.manageAccountApi.setAntigravityActiveEmail(email);
-    await refreshData();
-    showToast(`Đang đánh dấu ${email} sử dụng trên Antigravity`);
-  };
-
   const handleBundleConfirm = async (password?: string) => {
     if (bundleModal.mode === 'export') {
       const res = await window.manageAccountApi.exportProfiles({ accountIds: [], password });
@@ -345,7 +339,6 @@ export default function App(): React.ReactElement {
                     onSync={handleSyncOne}
                     onOpenChrome={handleOpenChrome}
                     onOpenGoogleSession={handleOpenGoogleSession}
-                    onSetActiveAnti={handleSetActiveAnti}
                   />
                 ))}
               </div>

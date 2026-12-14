@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.4.2 (2026-12-14)
+- [NEW] Tự động liên kết với Antigravity trên máy qua `%APPDATA%\Antigravity\app_storage.json` (`agy.onboarding.lastLoginUsername`): khi anh đổi tài khoản trên Antigravity, app tự động bắt đúng email và chuyển badge `Active Anti` theo thời gian thực.
+
 ## v1.4.1 (2026-12-14)
 - [FIX] Lưu và hiển thị chính xác 100% các `quota_buckets` thực tế do API Google `retrieveUserQuotaSummary` trả về cho từng tài khoản (không tự gán dòng `5h` mặc định cho các tài khoản Free chỉ có gói `Weekly`).
 

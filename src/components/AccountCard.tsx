@@ -17,7 +17,6 @@ interface AccountCardProps {
   onSync: (id: string) => void;
   onOpenChrome: (profileDir: string) => void;
   onOpenGoogleSession: (id: string) => void;
-  onSetActiveAnti: (email: string) => void;
 }
 
 const TIER_STYLES: Record<PlanTier, { label: string; badge: string }> = {
@@ -78,8 +77,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   onDelete,
   onSync,
   onOpenChrome,
-  onOpenGoogleSession,
-  onSetActiveAnti
+  onOpenGoogleSession
 }) => {
   const tierStyle = TIER_STYLES[account.planTier];
   const quotaRows = buildQuotaRows(account.quotaBuckets || []);
@@ -160,21 +158,6 @@ export const AccountCard: React.FC<AccountCardProps> = ({
             className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5" />
-          </button>
-
-          {/* Toggle Active Antigravity switch */}
-          <button
-            onClick={() => onSetActiveAnti(account.email)}
-            title={account.isActiveAntigravity ? 'Đang bật trên Antigravity' : 'Đánh dấu đang dùng trên Antigravity'}
-            className={`ml-1 relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              account.isActiveAntigravity ? 'bg-orange-500' : 'bg-zinc-700'
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                account.isActiveAntigravity ? 'translate-x-4' : 'translate-x-1'
-              }`}
-            />
           </button>
         </div>
       </div>

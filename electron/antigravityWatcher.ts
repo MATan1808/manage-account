@@ -2,17 +2,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import chokidar, { FSWatcher } from 'chokidar';
 
-export function getAntigravityStatePath(): string {
-  const home = process.env.USERPROFILE || process.env.HOME || '';
-  return path.join(home, '.gemini', 'antigravity', 'antigravity_state.pbtxt');
+export function getAntigravityAppStoragePath(): string {
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming');
+    return path.join(appData, 'Antigravity', 'app_storage.json');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(process.env.HOME || '', 'Library', 'Application Support', 'Antigravity', 'app_storage.json');
+  }
+  return path.join(process.env.HOME || '', '.config', 'Antigravity', 'app_storage.json');
 }
 
-export function extractActiveEmailFromState(statePath = getAntigravityStatePath()): string | null {
-  if (!fs.existsSync(statePath)) return null;
+export function extractActiveEmailFromState(storagePath = getAntigravityAppStoragePath()): string | null {
+  if (!fs.existsSync(storagePath)) return null;
   try {
-    const content = fs.readFileSync(statePath, 'utf-8');
-    const match = content.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    return match ? match[0].toLowerCase() : null;
+    const content = fs.readFileSync(storagePath, 'utf-8');
+    const parsed = JSON.parse(content) as Record<string, unknown>;
+    const username = parsed['agy.onboarding.lastLoginUsername'];
+    if (typeof username === 'string' && username.includes('@')) {
+      return username.trim().toLowerCase();
+    }
+    return null;
   } catch {
     return null;
   }
@@ -20,26 +30,26 @@ export function extractActiveEmailFromState(statePath = getAntigravityStatePath(
 
 export class AntigravityWatcher {
   private watcher: FSWatcher | null = null;
-  private statePath: string;
+  private storagePath: string;
 
-  constructor(statePath = getAntigravityStatePath()) {
-    this.statePath = statePath;
+  constructor(storagePath = getAntigravityAppStoragePath()) {
+    this.storagePath = storagePath;
   }
 
   start(onEmailDetected: (email: string | null) => void): void {
-    onEmailDetected(extractActiveEmailFromState(this.statePath));
+    onEmailDetected(extractActiveEmailFromState(this.storagePath));
 
-    if (!fs.existsSync(path.dirname(this.statePath))) return;
-    this.watcher = chokidar.watch(this.statePath, {
+    if (!fs.existsSync(path.dirname(this.storagePath))) return;
+    this.watcher = chokidar.watch(this.storagePath, {
       ignoreInitial: true,
-      awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 150 }
+      awaitWriteFinish: { stabilityThreshold: 300, pollInterval: 150 }
     });
 
     this.watcher.on('change', () => {
-      onEmailDetected(extractActiveEmailFromState(this.statePath));
+      onEmailDetected(extractActiveEmailFromState(this.storagePath));
     });
     this.watcher.on('add', () => {
-      onEmailDetected(extractActiveEmailFromState(this.statePath));
+      onEmailDetected(extractActiveEmailFromState(this.storagePath));
     });
   }
 
