@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.4.1 (2026-12-14)
+- [FIX] Lưu và hiển thị chính xác 100% các `quota_buckets` thực tế do API Google `retrieveUserQuotaSummary` trả về cho từng tài khoản (không tự gán dòng `5h` mặc định cho các tài khoản Free chỉ có gói `Weekly`).
+
 ## v1.4.0 (2026-12-14)
 - [IMPROVE] Thiết kế lại toàn bộ giao diện theo đúng bố cục **9Router Quota Tracker**: Sidebar trái (`Quota Tracker`, `Accounts`, `Usage & Token`, `Backup`), lưới thẻ 2 cột, mỗi thẻ hiển thị từng dòng quota (`Gemini (5h)`, `Claude & GPT (5h)`, `Gemini (Weekly)`, `Claude & GPT (Weekly)`) kèm thanh tiến trình màu, `%` còn lại và đồng hồ đếm ngược reset (`in Xh Ym`).
 

@@ -60,6 +60,9 @@ export class AccountDatabase {
     if (!cols.some((c) => c.name === 'project_id')) {
       this.db.run("ALTER TABLE accounts ADD COLUMN project_id TEXT NOT NULL DEFAULT 'aicode-consumers'");
     }
+    if (!cols.some((c) => c.name === 'quota_buckets')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN quota_buckets TEXT NOT NULL DEFAULT '[]'");
+    }
   }
 
   private createSchema(): void {
@@ -309,10 +312,11 @@ export class AccountDatabase {
         plan_tier = ?,
         billing_type = ?,
         status = 'active',
+        quota_buckets = ?,
         last_synced_at = ?,
         updated_at = ?
       WHERE id = ?`,
-      [quota.planTier, billing, nowIso, nowIso, accountId]
+      [quota.planTier, billing, JSON.stringify(quota.buckets), nowIso, nowIso, accountId]
     );
 
     this.syncModelsForTier(accountId, quota.planTier);
@@ -477,6 +481,15 @@ export class AccountDatabase {
       [id]
     );
 
+    let quotaBuckets: AccountRecord['quotaBuckets'] = [];
+    try {
+      if (row.quota_buckets) {
+        quotaBuckets = JSON.parse(String(row.quota_buckets)) as AccountRecord['quotaBuckets'];
+      }
+    } catch {
+      quotaBuckets = [];
+    }
+
     return {
       id,
       email: String(row.email),
@@ -495,6 +508,7 @@ export class AccountDatabase {
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
       models,
+      quotaBuckets,
       tokensUsedByOwner: Number(usageAgg?.owner_tokens ?? 0),
       tokensUsedByOthers: Number(usageAgg?.other_tokens ?? 0)
     };

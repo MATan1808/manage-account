@@ -17,6 +17,14 @@ export interface AccountModel {
   updatedAt: string;
 }
 
+export interface QuotaBucket {
+  groupName: string;
+  window: string;
+  remainingPercent: number | null;
+  disabled: boolean;
+  resetTime: string | null;
+}
+
 export interface AccountRecord {
   id: string;
   email: string;
@@ -35,6 +43,7 @@ export interface AccountRecord {
   createdAt: string;
   updatedAt: string;
   models: AccountModel[];
+  quotaBuckets: QuotaBucket[];
   tokensUsedByOwner: number;
   tokensUsedByOthers: number;
 }

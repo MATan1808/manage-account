@@ -8,7 +8,7 @@ import {
   UserCheck,
   Zap
 } from 'lucide-react';
-import type { AccountModel, AccountRecord, PlanTier } from '../../electron/types';
+import type { AccountRecord, PlanTier, QuotaBucket } from '../../electron/types';
 
 interface AccountCardProps {
   account: AccountRecord;
@@ -42,42 +42,28 @@ function formatCountdown(iso: string | null): string {
 interface QuotaRowItem {
   key: string;
   label: string;
-  used: number;
-  limit: number;
   pct: number;
+  disabled: boolean;
   resetText: string;
 }
 
-function buildQuotaRows(models: AccountModel[]): QuotaRowItem[] {
-  const available = models.filter((m) => m.isAvailable);
-  if (available.length === 0) return [];
+function formatBucketLabel(b: QuotaBucket): string {
+  if (!b.window) return b.groupName;
+  const winLabel = b.window === 'weekly' ? 'Weekly' : b.window;
+  if (b.groupName.toLowerCase().includes(winLabel.toLowerCase())) {
+    return b.groupName;
+  }
+  return `${b.groupName} (${winLabel})`;
+}
 
-  const geminiModels = available.filter((m) => m.modelId.includes('gemini'));
-  const claudeModels = available.filter((m) => m.modelId.includes('claude'));
-
-  const summarize = (list: AccountModel[], window: '5h' | '1w', label: string): QuotaRowItem | null => {
-    if (list.length === 0) return null;
-    const first = list[0];
-    const limit = window === '5h' ? first.quota5hLimit : first.quota1wLimit;
-    const used = window === '5h' ? first.quota5hUsed : first.quota1wUsed;
-    const resetAt = window === '5h' ? first.quota5hResetAt : first.quota1wResetAt;
-    const pct = limit > 0 ? Math.max(0, Math.min(100, Math.round(((limit - used) / limit) * 100))) : 0;
-    return {
-      key: `${label}-${window}`,
-      label,
-      used,
-      limit,
-      pct,
-      resetText: formatCountdown(resetAt)
-    };
-  };
-
-  return [
-    summarize(geminiModels, '5h', 'Gemini (5h)'),
-    summarize(claudeModels, '5h', 'Claude & GPT (5h)'),
-    summarize(geminiModels, '1w', 'Gemini (Weekly)'),
-    summarize(claudeModels, '1w', 'Claude & GPT (Weekly)')
-  ].filter((x): x is QuotaRowItem => x !== null);
+function buildQuotaRows(buckets: QuotaBucket[]): QuotaRowItem[] {
+  return buckets.map((b, idx) => ({
+    key: `${b.groupName}-${b.window}-${idx}`,
+    label: formatBucketLabel(b),
+    pct: b.disabled || b.remainingPercent === null ? 0 : b.remainingPercent,
+    disabled: b.disabled,
+    resetText: formatCountdown(b.resetTime)
+  }));
 }
 
 function getStatusColor(pct: number): { dot: string; bar: string; text: string } {
@@ -96,7 +82,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   onSetActiveAnti
 }) => {
   const tierStyle = TIER_STYLES[account.planTier];
-  const quotaRows = buildQuotaRows(account.models);
+  const quotaRows = buildQuotaRows(account.quotaBuckets || []);
   const availableModels = account.models.filter((m) => m.isAvailable);
 
   return (
@@ -199,26 +185,32 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         {account.planExpiresAt ? ` · Hết hạn ${new Date(account.planExpiresAt).toLocaleDateString('vi-VN')}` : ''}
       </div>
 
-      {/* Quota Rows (9Router style) */}
+      {/* Quota Rows (9Router exact API buckets) */}
       <div className="mt-2 space-y-2">
-        {quotaRows.map((row) => {
-          const colors = getStatusColor(row.pct);
-          return (
-            <div key={row.key} className="grid grid-cols-[150px_1fr_38px_80px] items-center gap-2.5 text-[11px]">
-              <div className="flex items-center gap-1.5 truncate text-zinc-300">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${colors.dot}`} />
-                <span className="truncate">{row.label}</span>
-              </div>
+        {quotaRows.length === 0 ? (
+          <div className="rounded-lg border border-zinc-800/70 bg-zinc-900/50 px-3 py-2 text-[11px] text-zinc-500">
+            Chưa có dữ liệu quota từ Google API — bấm nút Đồng bộ hoặc Đăng nhập Google để lấy hạn mức thực tế.
+          </div>
+        ) : (
+          quotaRows.map((row) => {
+            const colors = getStatusColor(row.pct);
+            return (
+              <div key={row.key} className="grid grid-cols-[170px_1fr_38px_80px] items-center gap-2.5 text-[11px]">
+                <div className="flex items-center gap-1.5 truncate text-zinc-300">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${colors.dot}`} />
+                  <span className="truncate">{row.label}</span>
+                </div>
 
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                <div className={`h-full rounded-full ${colors.bar}`} style={{ width: `${row.pct}%` }} />
-              </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className={`h-full rounded-full ${colors.bar}`} style={{ width: `${row.pct}%` }} />
+                </div>
 
-              <span className={`text-right font-medium ${colors.text}`}>{row.pct}%</span>
-              <span className="text-right text-[10px] text-zinc-500">{row.resetText}</span>
-            </div>
-          );
-        })}
+                <span className={`text-right font-medium ${colors.text}`}>{row.pct}%</span>
+                <span className="text-right text-[10px] text-zinc-500">{row.resetText}</span>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Available Models compact footer */}

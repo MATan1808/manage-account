@@ -34,7 +34,7 @@ export function getDefaultAntigravityOAuth(): { clientId: string; clientSecret: 
 
 export interface QuotaBucketSummary {
   groupName: string;
-  window: '5h' | 'weekly';
+  window: string;
   remainingPercent: number | null;
   disabled: boolean;
   resetTime: string | null;
@@ -90,7 +90,6 @@ export function parseAntigravityQuotaResponse(data: RawQuotaResponse): Antigravi
 
     for (const b of grp.buckets ?? []) {
       const win = (b.window || '').toLowerCase();
-      if (win !== '5h' && win !== 'weekly') continue;
 
       const remainingPercent =
         typeof b.remainingFraction === 'number'
