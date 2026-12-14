@@ -159,6 +159,7 @@ export interface ManageAccountApi {
   openChromeProfile: (profileDir: string) => Promise<{ ok: boolean; message?: string }>;
   exportProfiles: (payload: { accountIds: string[]; password?: string }) => Promise<ExportBundleResult | null>;
   importProfiles: (payload: { password?: string }) => Promise<ImportBundleResult | null>;
+  importFrom9Router: () => Promise<{ importedCount: number; updatedCount: number }>;
   getAntigravityActiveEmail: () => Promise<string | null>;
   setAntigravityActiveEmail: (email: string | null) => Promise<AccountRecord[]>;
   onAccountsUpdated: (cb: (accounts: AccountRecord[]) => void) => () => void;

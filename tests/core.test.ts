@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import initSqlJs from 'sql.js';
 import { extractActiveEmailFromState } from '../electron/antigravityWatcher';
 import { parseAntigravityQuotaResponse } from '../electron/antigravityQuota';
 import { deserializeBundle, serializeBundle } from '../electron/bundleCrypto';
 import { scanChromeProfiles } from '../electron/chromeProfiles';
 import { AccountDatabase } from '../electron/db';
+import { readAntigravityFrom9Router } from '../electron/nineRouterImport';
 import { buildGoogleAuthUrl, generatePkcePair, parseCallbackUrl } from '../electron/oauthServer';
 
 describe('AccountDatabase & Real-time Sync', () => {
@@ -180,6 +182,42 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     );
 
     expect(extractActiveEmailFromState(storageFile)).toBe('minechat14@gmail.com');
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('auto-records usage delta when quota drops and imports accounts from 9Router SQLite', async () => {
+    const db = await AccountDatabase.create(':memory:');
+    const acc = db.createAccount({ email: 'delta@360.org.vn', displayName: 'Delta', assignedTo: 'Anh Tân' });
+
+    db.applyLiveQuotaBuckets(acc.id, {
+      planTier: 'pro',
+      buckets: [{ groupName: 'Gemini Models', window: '5h', remainingPercent: 100, disabled: false, resetTime: null }]
+    });
+    const afterDrop = db.applyLiveQuotaBuckets(acc.id, {
+      planTier: 'pro',
+      buckets: [{ groupName: 'Gemini Models', window: '5h', remainingPercent: 90, disabled: false, resetTime: null }]
+    });
+
+    expect(afterDrop.tokensUsedByOwner).toBe(300000);
+    db.close();
+
+    // Test reading mock 9Router SQLite
+    const SQL = await initSqlJs();
+    const mockDb = new SQL.Database();
+    mockDb.run('CREATE TABLE providerConnections (provider TEXT, email TEXT, data TEXT)');
+    mockDb.run(
+      'INSERT INTO providerConnections VALUES (?, ?, ?)',
+      ['antigravity', '9r@360.org.vn', JSON.stringify({ accessToken: 'tok1', refreshToken: 'ref1', projectId: 'p1' })]
+    );
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), '9r-db-'));
+    const sqlitePath = path.join(tmpDir, 'data.sqlite');
+    fs.writeFileSync(sqlitePath, Buffer.from(mockDb.export()));
+    mockDb.close();
+
+    const imported = await readAntigravityFrom9Router(sqlitePath);
+    expect(imported).toHaveLength(1);
+    expect(imported[0].email).toBe('9r@360.org.vn');
+    expect(imported[0].refreshToken).toBe('ref1');
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

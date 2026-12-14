@@ -27,6 +27,7 @@ const api: ManageAccountApi = {
   openChromeProfile: (profileDir) => ipcRenderer.invoke('chrome:open', profileDir),
   exportProfiles: (payload) => ipcRenderer.invoke('bundle:export', payload),
   importProfiles: (payload) => ipcRenderer.invoke('bundle:import', payload),
+  importFrom9Router: () => ipcRenderer.invoke('9router:import'),
   getAntigravityActiveEmail: () => ipcRenderer.invoke('anti:getActive'),
   setAntigravityActiveEmail: (email) => ipcRenderer.invoke('anti:setActive', email),
   onAccountsUpdated: (cb) => {

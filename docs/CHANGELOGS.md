@@ -1,5 +1,10 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.5.0 (2026-12-14)
+- [NEW] Tự động ghi nhận lượng token tiêu hao vào `usage_logs` (tách riêng **Anh Tân** vs **Người khác**) mỗi khi `%` quota giảm giữa các lần đồng bộ.
+- [NEW] Bổ sung nút **Nhập từ 9Router** (`electron/nineRouterImport.ts`) đọc trực tiếp tài khoản & token Antigravity từ `%APPDATA%\9router\db\data.sqlite`.
+- [IMPROVE] Thêm sắp xếp (`Mặc định`, `Còn nhiều quota nhất`, `Sắp reset sớm nhất`) và đồng hồ đếm ngược `Auto-refresh (90s)`.
+
 ## v1.4.3 (2026-12-14)
 - [IMPROVE] Hiển thị rõ `Paid` / `Free` ngay trên badge gói của từng thẻ (`Pro · Paid`, `Pro · Free`, `Free · Free`), giữ nguyên nhãn `billing_type` khi đồng bộ quota real-time và bổ sung bộ lọc `Paid & Free`.
 

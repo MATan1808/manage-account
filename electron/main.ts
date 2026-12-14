@@ -11,6 +11,7 @@ import { deserializeBundle, serializeBundle } from './bundleCrypto';
 import { openChromeProfile, scanChromeProfiles } from './chromeProfiles';
 import { AccountDatabase } from './db';
 import { loginAndExtractGoogleAccount, openAndSyncAccountSession } from './googleSession';
+import { getDefault9RouterDbPath, readAntigravityFrom9Router } from './nineRouterImport';
 import {
   buildGoogleAuthUrl,
   exchangeCodeForUser,
@@ -390,6 +391,39 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('anti:getActive', () => extractActiveEmailFromState());
+  ipcMain.handle('9router:import', async () => {
+    const entries = await readAntigravityFrom9Router(getDefault9RouterDbPath(), resolveSqlWasmPath());
+    let importedCount = 0;
+    let updatedCount = 0;
+
+    for (const entry of entries) {
+      const existing = db.getAllAccounts().find((a) => a.email.toLowerCase() === entry.email);
+      let target: AccountRecord;
+      if (existing) {
+        target = existing;
+        updatedCount++;
+      } else {
+        target = db.createAccount({
+          email: entry.email,
+          displayName: entry.email.split('@')[0],
+          planTier: 'free',
+          billingType: 'free',
+          assignedTo: 'Anh Tân'
+        });
+        importedCount++;
+      }
+
+      db.saveAccountTokens(target.id, {
+        accessToken: entry.accessToken,
+        refreshToken: entry.refreshToken,
+        projectId: entry.projectId
+      });
+      await evaluateRealtimeStatus(target);
+    }
+
+    broadcastAccounts();
+    return { importedCount, updatedCount };
+  });
   ipcMain.handle('anti:setActive', (_e, email: string | null) => {
     const updated = db.setAntigravityActiveEmail(email);
     broadcastAccounts();

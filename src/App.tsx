@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Clock,
+  DatabaseZap,
   Download,
   Gauge,
   LogIn,
@@ -27,6 +29,7 @@ import { ConnectModal } from './components/ConnectModal';
 import { SummaryBar } from './components/SummaryBar';
 
 type NavTab = 'quota' | 'accounts' | 'usage';
+type SortMode = 'default' | 'high_quota' | 'expiring_first';
 
 const EMPTY_SUMMARY: DashboardSummary = {
   totalAccounts: 0,
@@ -45,7 +48,9 @@ export default function App(): React.ReactElement {
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | PlanTier>('all');
   const [billingFilter, setBillingFilter] = useState<'all' | BillingType>('all');
+  const [sortBy, setSortBy] = useState<SortMode>('default');
   const [onlyQuota5h, setOnlyQuota5h] = useState(false);
+  const [countdownSec, setCountdownSec] = useState(90);
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
@@ -83,13 +88,28 @@ export default function App(): React.ReactElement {
     return unsubscribe;
   }, [refreshData]);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCountdownSec((prev) => {
+        if (prev <= 1) {
+          void refreshData();
+          return 90;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [refreshData]);
+
   const filteredAccounts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return accounts.filter((a) => {
+    const list = accounts.filter((a) => {
       if (tierFilter !== 'all' && a.planTier !== tierFilter) return false;
       if (billingFilter !== 'all' && a.billingType !== billingFilter) return false;
       if (onlyQuota5h) {
-        const hasQuota = a.models.some((m) => m.isAvailable && m.quota5hLimit > 0 && m.quota5hUsed < m.quota5hLimit);
+        const hasQuota = a.quotaBuckets.some(
+          (b) => b.window === '5h' && !b.disabled && (b.remainingPercent ?? 0) > 0
+        );
         if (!hasQuota) return false;
       }
       if (!q) return true;
@@ -99,7 +119,28 @@ export default function App(): React.ReactElement {
         a.assignedTo.toLowerCase().includes(q)
       );
     });
-  }, [accounts, search, tierFilter, billingFilter, onlyQuota5h]);
+
+    if (sortBy === 'high_quota') {
+      const avgPct = (acc: AccountRecord) => {
+        const valid = acc.quotaBuckets.filter((b) => b.remainingPercent !== null);
+        if (valid.length === 0) return -1;
+        return valid.reduce((s, b) => s + (b.remainingPercent ?? 0), 0) / valid.length;
+      };
+      return [...list].sort((a, b) => avgPct(b) - avgPct(a));
+    }
+
+    if (sortBy === 'expiring_first') {
+      const earliestReset = (acc: AccountRecord) => {
+        const times = acc.quotaBuckets
+          .map((b) => (b.resetTime ? new Date(b.resetTime).getTime() : Infinity))
+          .filter((t) => Number.isFinite(t));
+        return times.length > 0 ? Math.min(...times) : Infinity;
+      };
+      return [...list].sort((a, b) => earliestReset(a) - earliestReset(b));
+    }
+
+    return list;
+  }, [accounts, search, tierFilter, billingFilter, onlyQuota5h, sortBy]);
 
   const handleSaveCreate = async (input: CreateAccountInput) => {
     await window.manageAccountApi.createAccount(input);
@@ -128,7 +169,18 @@ export default function App(): React.ReactElement {
   const handleSyncAll = async () => {
     await window.manageAccountApi.syncAllAccounts();
     await refreshData();
+    setCountdownSec(90);
     showToast('Đã đồng bộ toàn bộ tài khoản');
+  };
+
+  const handleImport9Router = async () => {
+    try {
+      const res = await window.manageAccountApi.importFrom9Router();
+      await refreshData();
+      showToast(`Đã nhập ${res.importedCount} acc mới, cập nhật ${res.updatedCount} acc từ 9Router`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không đọc được database 9Router');
+    }
   };
 
   const handleOpenChrome = async (profileDir: string) => {
@@ -253,6 +305,13 @@ export default function App(): React.ReactElement {
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              onClick={handleImport9Router}
+              title="Nhập nhanh token Antigravity từ database 9Router trên máy"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-amber-300 hover:border-amber-500/60"
+            >
+              <DatabaseZap className="h-3.5 w-3.5" /> Nhập từ 9Router
+            </button>
+            <button
               onClick={handleSyncAll}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/60"
             >
@@ -317,6 +376,16 @@ export default function App(): React.ReactElement {
                   <option value="free">Chỉ Free</option>
                 </select>
 
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortMode)}
+                  className="rounded-lg border border-zinc-800 bg-[#121216] px-3 py-1.5 text-zinc-200 outline-none focus:border-orange-500"
+                >
+                  <option value="default">Mặc định (Active Anti)</option>
+                  <option value="high_quota">Còn nhiều quota nhất</option>
+                  <option value="expiring_first">Sắp reset sớm nhất</option>
+                </select>
+
                 <button
                   onClick={() => setOnlyQuota5h((v) => !v)}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -327,6 +396,10 @@ export default function App(): React.ReactElement {
                 >
                   Còn quota 5h
                 </button>
+
+                <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#121216] px-2.5 py-1.5 text-[11px] text-zinc-400">
+                  <Clock className="h-3 w-3 text-orange-400" /> {countdownSec}s
+                </span>
               </div>
             </div>
 

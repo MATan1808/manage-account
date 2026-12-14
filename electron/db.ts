@@ -305,6 +305,8 @@ export class AccountDatabase {
 
   applyLiveQuotaBuckets(accountId: string, quota: AntigravityQuotaResult): AccountRecord {
     const nowIso = new Date().toISOString();
+    const existing = this.getAccountById(accountId);
+    const prevBuckets = existing?.quotaBuckets ?? [];
 
     this.db.run(
       `UPDATE accounts SET
@@ -318,6 +320,31 @@ export class AccountDatabase {
     );
 
     this.syncModelsForTier(accountId, quota.planTier);
+
+    // Record automatic usage delta when quota percentage drops
+    if (existing && prevBuckets.length > 0) {
+      const assigned = existing.assignedTo || 'Anh Tân';
+      const isOwner = assigned.toLowerCase().includes('tân') || assigned.toLowerCase().includes('tan');
+      for (const nextB of quota.buckets) {
+        if (nextB.remainingPercent === null) continue;
+        const prevB = prevBuckets.find(
+          (p) => p.groupName === nextB.groupName && p.window === nextB.window
+        );
+        if (prevB && prevB.remainingPercent !== null && prevB.remainingPercent > nextB.remainingPercent) {
+          const deltaPct = prevB.remainingPercent - nextB.remainingPercent;
+          const isClaude = nextB.groupName.toLowerCase().includes('claude');
+          const baseLimit = isClaude ? 1_200_000 : 3_000_000;
+          const estimatedTokens = Math.round((deltaPct / 100) * baseLimit);
+          if (estimatedTokens > 0) {
+            this.db.run(
+              `INSERT INTO usage_logs (id, account_id, model_id, tokens_used, used_by, is_owner, recorded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [uuidv4(), accountId, nextB.groupName, estimatedTokens, assigned, isOwner ? 1 : 0, nowIso]
+            );
+          }
+        }
+      }
+    }
 
     const findBucket = (keyword: string, win: '5h' | 'weekly') =>
       quota.buckets.find((b) => b.groupName.toLowerCase().includes(keyword) && b.window === win);
