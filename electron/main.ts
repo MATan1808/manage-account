@@ -5,6 +5,7 @@ import { AntigravityWatcher, extractActiveEmailFromState } from './antigravityWa
 import { deserializeBundle, serializeBundle } from './bundleCrypto';
 import { openChromeProfile, scanChromeProfiles } from './chromeProfiles';
 import { AccountDatabase } from './db';
+import { loginAndExtractGoogleAccount, openAndSyncAccountSession } from './googleSession';
 import { AccountRecord, CreateAccountInput, UpdateAccountInput } from './types';
 
 let mainWindow: BrowserWindow | null = null;
@@ -72,6 +73,52 @@ function registerIpcHandlers(): void {
     const created = db.createAccount(input);
     broadcastAccounts();
     return created;
+  });
+
+  ipcMain.handle('google:login', async () => {
+    const result = await loginAndExtractGoogleAccount(mainWindow);
+    if (!result) return null;
+
+    const existing = db.getAllAccounts().find((a) => a.email.toLowerCase() === result.email.toLowerCase());
+    if (existing) {
+      db.updateAccount({
+        id: existing.id,
+        displayName: result.displayName,
+        planTier: result.planTier,
+        billingType: result.billingType,
+        status: 'active'
+      });
+      broadcastAccounts();
+      return result;
+    }
+
+    db.createAccount({
+      email: result.email,
+      displayName: result.displayName,
+      planTier: result.planTier,
+      billingType: result.billingType,
+      sessionPartition: result.sessionPartition,
+      assignedTo: 'Anh Tân'
+    });
+    broadcastAccounts();
+    return result;
+  });
+
+  ipcMain.handle('google:openSession', async (_e, accountId: string) => {
+    const existing = db.getAccountById(accountId);
+    if (!existing) return null;
+    const partition = existing.sessionPartition || `persist:google-${existing.id}`;
+    const detected = await openAndSyncAccountSession(mainWindow, partition, existing.email);
+    if (detected) {
+      const updated = db.applyRealtimeSync(existing.id, {
+        planTier: detected.planTier,
+        billingType: detected.billingType,
+        status: 'active'
+      });
+      broadcastAccounts();
+      return updated;
+    }
+    return existing;
   });
 
   ipcMain.handle('accounts:update', (_e, input: UpdateAccountInput) => {

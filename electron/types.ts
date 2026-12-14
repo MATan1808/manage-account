@@ -28,6 +28,7 @@ export interface AccountRecord {
   isActiveAntigravity: boolean;
   assignedTo: string;
   chromeProfileDir: string;
+  sessionPartition: string;
   status: AccountStatus;
   notes: string;
   lastSyncedAt: string | null;
@@ -57,6 +58,7 @@ export interface CreateAccountInput {
   planExpiresAt?: string | null;
   assignedTo?: string;
   chromeProfileDir?: string;
+  sessionPartition?: string;
   notes?: string;
 }
 
@@ -102,10 +104,20 @@ export interface DashboardSummary {
   totalTokensOthers: number;
 }
 
+export interface GoogleLoginResult {
+  email: string;
+  displayName: string;
+  planTier: PlanTier;
+  billingType: BillingType;
+  sessionPartition: string;
+}
+
 export interface ManageAccountApi {
   getAccounts: () => Promise<AccountRecord[]>;
   getSummary: () => Promise<DashboardSummary>;
   createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
+  loginWithGoogle: () => Promise<GoogleLoginResult | null>;
+  openGoogleSession: (accountId: string) => Promise<AccountRecord | null>;
   updateAccount: (input: UpdateAccountInput) => Promise<AccountRecord>;
   deleteAccount: (id: string) => Promise<void>;
   syncAccountNow: (id: string) => Promise<AccountRecord>;

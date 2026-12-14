@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Chrome,
   Edit3,
+  Globe,
   RefreshCw,
   Sparkles,
   Trash2,
@@ -16,6 +17,7 @@ interface AccountCardProps {
   onDelete: (id: string) => void;
   onSync: (id: string) => void;
   onOpenChrome: (profileDir: string) => void;
+  onOpenGoogleSession: (id: string) => void;
   onSetActiveAnti: (email: string) => void;
 }
 
@@ -51,6 +53,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
   onDelete,
   onSync,
   onOpenChrome,
+  onOpenGoogleSession,
   onSetActiveAnti
 }) => {
   const tierStyle = TIER_STYLES[account.planTier];
@@ -109,6 +112,13 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               Dùng trên Anti
             </button>
           )}
+          <button
+            onClick={() => onOpenGoogleSession(account.id)}
+            title="Mở phiên Google đã đăng nhập & đồng bộ gói thực tế"
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-surface-850 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:border-emerald-500"
+          >
+            <Globe className="h-3.5 w-3.5" /> Phiên Google
+          </button>
           {account.chromeProfileDir && (
             <button
               onClick={() => onOpenChrome(account.chromeProfileDir)}

@@ -40,8 +40,16 @@ export class AccountDatabase {
     }
 
     const instance = new AccountDatabase(db, dbPath);
+    instance.ensureMigrations();
     instance.persist();
     return instance;
+  }
+
+  private ensureMigrations(): void {
+    const cols = this.queryAll<{ name: string }>('PRAGMA table_info(accounts)');
+    if (!cols.some((c) => c.name === 'session_partition')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN session_partition TEXT NOT NULL DEFAULT ''");
+    }
   }
 
   private createSchema(): void {
@@ -57,6 +65,7 @@ export class AccountDatabase {
         is_active_antigravity INTEGER NOT NULL DEFAULT 0,
         assigned_to TEXT NOT NULL DEFAULT 'Anh Tân',
         chrome_profile_dir TEXT NOT NULL DEFAULT '',
+        session_partition TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'active',
         notes TEXT NOT NULL DEFAULT '',
         last_synced_at TEXT,
@@ -177,9 +186,9 @@ export class AccountDatabase {
       `INSERT INTO accounts (
         id, email, display_name, plan_tier, billing_type,
         plan_start_at, plan_expires_at, is_active_antigravity,
-        assigned_to, chrome_profile_dir, status, notes,
+        assigned_to, chrome_profile_dir, session_partition, status, notes,
         last_synced_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'active', ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'active', ?, ?, ?, ?)`,
       [
         id,
         input.email.trim().toLowerCase(),
@@ -190,6 +199,7 @@ export class AccountDatabase {
         input.planExpiresAt ?? null,
         input.assignedTo?.trim() || 'Anh Tân',
         input.chromeProfileDir?.trim() || '',
+        input.sessionPartition?.trim() || `persist:google-${id}`,
         input.notes?.trim() || '',
         nowIso,
         nowIso,
@@ -378,6 +388,7 @@ export class AccountDatabase {
       isActiveAntigravity: Number(row.is_active_antigravity) === 1,
       assignedTo: String(row.assigned_to),
       chromeProfileDir: String(row.chrome_profile_dir),
+      sessionPartition: String(row.session_partition || ''),
       status: String(row.status) as AccountStatus,
       notes: String(row.notes),
       lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,

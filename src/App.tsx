@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Download,
+  LogIn,
   Plus,
   RefreshCw,
   Search,
@@ -123,6 +124,25 @@ export default function App(): React.ReactElement {
     if (!res.ok) showToast(res.message || 'Không thể mở Chrome');
   };
 
+  const handleLoginWithGoogle = async () => {
+    showToast('Đang mở cửa sổ đăng nhập Google...');
+    const res = await window.manageAccountApi.loginWithGoogle();
+    if (res) {
+      await refreshData();
+      showToast(`Đã đăng nhập ${res.email} (Gói phát hiện: ${res.planTier.toUpperCase()})`);
+    } else {
+      showToast('Đã hủy hoặc chưa nhận diện được tài khoản đăng nhập');
+    }
+  };
+
+  const handleOpenGoogleSession = async (accountId: string) => {
+    const updated = await window.manageAccountApi.openGoogleSession(accountId);
+    if (updated) {
+      await refreshData();
+      showToast(`Đã đồng bộ phiên ${updated.email} (${updated.planTier.toUpperCase()})`);
+    }
+  };
+
   const handleSetActiveAnti = async (email: string) => {
     await window.manageAccountApi.setAntigravityActiveEmail(email);
     await refreshData();
@@ -178,13 +198,20 @@ export default function App(): React.ReactElement {
               <Download className="h-3.5 w-3.5 text-amber-400" /> Xuất Backup
             </button>
             <button
+              onClick={handleLoginWithGoogle}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+            >
+              <LogIn className="h-3.5 w-3.5" /> Đăng nhập Google
+            </button>
+            <button
               onClick={() => {
                 setEditingAccount(null);
                 setAccountModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+              title="Thêm thủ công / Liên kết Chrome Profile"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-surface-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500"
             >
-              <Plus className="h-3.5 w-3.5" /> Thêm tài khoản
+              <Plus className="h-3.5 w-3.5" /> Gắn Chrome Profile
             </button>
           </div>
         </div>
@@ -252,6 +279,7 @@ export default function App(): React.ReactElement {
                 onDelete={handleDelete}
                 onSync={handleSyncOne}
                 onOpenChrome={handleOpenChrome}
+                onOpenGoogleSession={handleOpenGoogleSession}
                 onSetActiveAnti={handleSetActiveAnti}
               />
             ))}
