@@ -35,6 +35,30 @@ let pendingOAuth: {
   chromeProfileDir: string;
 } | null = null;
 
+function autoMatchChromeProfiles(): number {
+  const profiles = scanChromeProfiles();
+  if (profiles.length === 0) return 0;
+
+  const byEmail = new Map<string, string>();
+  for (const p of profiles) {
+    if (p.userName && p.userName.includes('@')) {
+      byEmail.set(p.userName.trim().toLowerCase(), p.profileDirName);
+    }
+  }
+
+  let matched = 0;
+  for (const acc of db.getAllAccounts()) {
+    if (!acc.chromeProfileDir) {
+      const foundDir = byEmail.get(acc.email.trim().toLowerCase());
+      if (foundDir) {
+        db.updateAccount({ id: acc.id, chromeProfileDir: foundDir });
+        matched++;
+      }
+    }
+  }
+  return matched;
+}
+
 function broadcastAccounts(): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('accounts:updated', db.getAllAccounts());
@@ -185,6 +209,7 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('accounts:syncAll', async () => {
+    autoMatchChromeProfiles();
     const all = db.getAllAccounts();
     const updated = await Promise.all(all.map((acc) => evaluateRealtimeStatus(acc)));
     broadcastAccounts();
@@ -445,6 +470,7 @@ function registerIpcHandlers(): void {
       await evaluateRealtimeStatus(target);
     }
 
+    autoMatchChromeProfiles();
     broadcastAccounts();
     return { importedCount, updatedCount };
   });
@@ -458,6 +484,7 @@ function registerIpcHandlers(): void {
 app.whenReady().then(async () => {
   const dbPath = path.join(app.getPath('userData'), 'manage_account.db');
   db = await AccountDatabase.create(dbPath, resolveSqlWasmPath());
+  autoMatchChromeProfiles();
 
   registerIpcHandlers();
   await createWindow();

@@ -171,10 +171,10 @@ export async function openAndSyncAccountSession(
     const inspect = async () => {
       if (win.isDestroyed()) return;
       const url = win.webContents.getURL();
-      if (!url.includes('gemini.google.com') && !url.includes('one.google.com')) return;
+      if (!url.includes('myaccount.google.com') && !url.includes('gemini.google.com') && !url.includes('one.google.com')) return;
       await new Promise((r) => setTimeout(r, 1500));
       const info = await tryExtractFromWindow(win);
-      if (info) {
+      if (info && !url.includes('myaccount.google.com')) {
         latestPlan = {
           planTier: info.planTier,
           billingType: info.planTier === 'free' ? 'free' : 'paid'
@@ -190,6 +190,6 @@ export async function openAndSyncAccountSession(
       resolve(latestPlan);
     });
 
-    void win.loadURL('https://gemini.google.com/app');
+    void win.loadURL('https://myaccount.google.com/');
   });
 }
