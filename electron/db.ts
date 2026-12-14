@@ -1,0 +1,427 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import initSqlJs, { Database } from 'sql.js';
+import { v4 as uuidv4 } from 'uuid';
+import { ANTIGRAVITY_MODEL_CATALOG, isModelAvailableForTier } from './catalog';
+import {
+  AccountModel,
+  AccountRecord,
+  AccountStatus,
+  BillingType,
+  CreateAccountInput,
+  DashboardSummary,
+  PlanTier,
+  UpdateAccountInput
+} from './types';
+
+export class AccountDatabase {
+  private db: Database;
+  private dbPath: string;
+
+  private constructor(db: Database, dbPath: string) {
+    this.db = db;
+    this.dbPath = dbPath;
+    this.createSchema();
+  }
+
+  static async create(dbPath: string, wasmPath?: string): Promise<AccountDatabase> {
+    const SQL = await initSqlJs(
+      wasmPath
+        ? { locateFile: () => wasmPath }
+        : undefined
+    );
+
+    let db: Database;
+    if (dbPath !== ':memory:' && fs.existsSync(dbPath)) {
+      const fileBuffer = fs.readFileSync(dbPath);
+      db = new SQL.Database(fileBuffer);
+    } else {
+      db = new SQL.Database();
+    }
+
+    const instance = new AccountDatabase(db, dbPath);
+    instance.persist();
+    return instance;
+  }
+
+  private createSchema(): void {
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS accounts (
+        id TEXT PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        display_name TEXT NOT NULL,
+        plan_tier TEXT NOT NULL DEFAULT 'free',
+        billing_type TEXT NOT NULL DEFAULT 'free',
+        plan_start_at TEXT,
+        plan_expires_at TEXT,
+        is_active_antigravity INTEGER NOT NULL DEFAULT 0,
+        assigned_to TEXT NOT NULL DEFAULT 'Anh Tân',
+        chrome_profile_dir TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        notes TEXT NOT NULL DEFAULT '',
+        last_synced_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS account_models (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        model_name TEXT NOT NULL,
+        is_available INTEGER NOT NULL DEFAULT 0,
+        quota_5h_used REAL NOT NULL DEFAULT 0,
+        quota_5h_limit REAL NOT NULL DEFAULT 0,
+        quota_5h_reset_at TEXT,
+        quota_1w_used REAL NOT NULL DEFAULT 0,
+        quota_1w_limit REAL NOT NULL DEFAULT 0,
+        quota_1w_reset_at TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE(account_id, model_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS usage_logs (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        tokens_used INTEGER NOT NULL,
+        used_by TEXT NOT NULL,
+        is_owner INTEGER NOT NULL DEFAULT 1,
+        recorded_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `);
+  }
+
+  persist(): void {
+    if (this.dbPath === ':memory:') return;
+    const dir = path.dirname(this.dbPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const data = this.db.export();
+    fs.writeFileSync(this.dbPath, Buffer.from(data));
+  }
+
+  close(): void {
+    this.persist();
+    this.db.close();
+  }
+
+  private queryAll<T = Record<string, unknown>>(sql: string, params: (string | number | null)[] = []): T[] {
+    const stmt = this.db.prepare(sql);
+    stmt.bind(params);
+    const rows: T[] = [];
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject() as T);
+    }
+    stmt.free();
+    return rows;
+  }
+
+  private queryOne<T = Record<string, unknown>>(sql: string, params: (string | number | null)[] = []): T | null {
+    const rows = this.queryAll<T>(sql, params);
+    return rows.length > 0 ? rows[0] : null;
+  }
+
+  private syncModelsForTier(accountId: string, tier: PlanTier): void {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const reset5h = new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString();
+    const reset1w = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    for (const def of ANTIGRAVITY_MODEL_CATALOG) {
+      const available = isModelAvailableForTier(def, tier) ? 1 : 0;
+      const limit5h = def.quota5hLimitByTier[tier];
+      const limit1w = def.quota1wLimitByTier[tier];
+
+      const existing = this.queryOne<{ id: string }>(
+        'SELECT id FROM account_models WHERE account_id = ? AND model_id = ?',
+        [accountId, def.modelId]
+      );
+
+      if (existing) {
+        this.db.run(
+          `UPDATE account_models
+           SET model_name = ?, is_available = ?, quota_5h_limit = ?, quota_1w_limit = ?,
+               quota_5h_reset_at = COALESCE(quota_5h_reset_at, ?),
+               quota_1w_reset_at = COALESCE(quota_1w_reset_at, ?),
+               updated_at = ?
+           WHERE id = ?`,
+          [def.modelName, available, limit5h, limit1w, reset5h, reset1w, nowIso, existing.id]
+        );
+      } else {
+        this.db.run(
+          `INSERT INTO account_models (
+            id, account_id, model_id, model_name, is_available,
+            quota_5h_used, quota_5h_limit, quota_5h_reset_at,
+            quota_1w_used, quota_1w_limit, quota_1w_reset_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?)`,
+          [uuidv4(), accountId, def.modelId, def.modelName, available, limit5h, reset5h, limit1w, reset1w, nowIso]
+        );
+      }
+    }
+  }
+
+  createAccount(input: CreateAccountInput): AccountRecord {
+    const nowIso = new Date().toISOString();
+    const id = uuidv4();
+    const tier: PlanTier = input.planTier ?? 'free';
+    const billing: BillingType = input.billingType ?? (tier === 'free' ? 'free' : 'paid');
+
+    this.db.run(
+      `INSERT INTO accounts (
+        id, email, display_name, plan_tier, billing_type,
+        plan_start_at, plan_expires_at, is_active_antigravity,
+        assigned_to, chrome_profile_dir, status, notes,
+        last_synced_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'active', ?, ?, ?, ?)`,
+      [
+        id,
+        input.email.trim().toLowerCase(),
+        input.displayName.trim() || input.email.trim(),
+        tier,
+        billing,
+        input.planStartAt ?? nowIso,
+        input.planExpiresAt ?? null,
+        input.assignedTo?.trim() || 'Anh Tân',
+        input.chromeProfileDir?.trim() || '',
+        input.notes?.trim() || '',
+        nowIso,
+        nowIso,
+        nowIso
+      ]
+    );
+
+    this.syncModelsForTier(id, tier);
+    this.persist();
+    return this.getAccountById(id)!;
+  }
+
+  updateAccount(input: UpdateAccountInput): AccountRecord {
+    const existing = this.getAccountById(input.id);
+    if (!existing) {
+      throw new Error(`Account not found: ${input.id}`);
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextTier = input.planTier ?? existing.planTier;
+    const nextBilling = input.billingType ?? existing.billingType;
+
+    this.db.run(
+      `UPDATE accounts SET
+        display_name = ?,
+        plan_tier = ?,
+        billing_type = ?,
+        plan_start_at = ?,
+        plan_expires_at = ?,
+        assigned_to = ?,
+        chrome_profile_dir = ?,
+        status = ?,
+        notes = ?,
+        is_active_antigravity = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        input.displayName ?? existing.displayName,
+        nextTier,
+        nextBilling,
+        input.planStartAt !== undefined ? input.planStartAt : existing.planStartAt,
+        input.planExpiresAt !== undefined ? input.planExpiresAt : existing.planExpiresAt,
+        input.assignedTo ?? existing.assignedTo,
+        input.chromeProfileDir ?? existing.chromeProfileDir,
+        input.status ?? existing.status,
+        input.notes ?? existing.notes,
+        input.isActiveAntigravity !== undefined ? (input.isActiveAntigravity ? 1 : 0) : (existing.isActiveAntigravity ? 1 : 0),
+        nowIso,
+        input.id
+      ]
+    );
+
+    if (input.planTier && input.planTier !== existing.planTier) {
+      this.syncModelsForTier(input.id, nextTier);
+    }
+
+    this.persist();
+    return this.getAccountById(input.id)!;
+  }
+
+  applyRealtimeSync(
+    accountId: string,
+    payload: {
+      planTier: PlanTier;
+      billingType: BillingType;
+      status: AccountStatus;
+      planExpiresAt?: string | null;
+    }
+  ): AccountRecord {
+    const existing = this.getAccountById(accountId);
+    if (!existing) throw new Error(`Account not found: ${accountId}`);
+
+    const nowIso = new Date().toISOString();
+    this.db.run(
+      `UPDATE accounts SET
+        plan_tier = ?,
+        billing_type = ?,
+        status = ?,
+        plan_expires_at = COALESCE(?, plan_expires_at),
+        last_synced_at = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        payload.planTier,
+        payload.billingType,
+        payload.status,
+        payload.planExpiresAt ?? null,
+        nowIso,
+        nowIso,
+        accountId
+      ]
+    );
+
+    this.syncModelsForTier(accountId, payload.planTier);
+    this.persist();
+    return this.getAccountById(accountId)!;
+  }
+
+  setAntigravityActiveEmail(email: string | null): AccountRecord[] {
+    const normalized = email ? email.trim().toLowerCase() : null;
+    const nowIso = new Date().toISOString();
+
+    this.db.run('UPDATE accounts SET is_active_antigravity = 0, updated_at = ?', [nowIso]);
+    if (normalized) {
+      this.db.run(
+        'UPDATE accounts SET is_active_antigravity = 1, updated_at = ? WHERE LOWER(email) = ?',
+        [nowIso, normalized]
+      );
+    }
+    this.persist();
+    return this.getAllAccounts();
+  }
+
+  recordUsage(payload: {
+    accountId: string;
+    modelId: string;
+    tokensUsed: number;
+    usedBy: string;
+    isOwner: boolean;
+  }): AccountRecord {
+    const nowIso = new Date().toISOString();
+    this.db.run(
+      `INSERT INTO usage_logs (id, account_id, model_id, tokens_used, used_by, is_owner, recorded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [uuidv4(), payload.accountId, payload.modelId, payload.tokensUsed, payload.usedBy, payload.isOwner ? 1 : 0, nowIso]
+    );
+
+    this.db.run(
+      `UPDATE account_models
+       SET quota_5h_used = quota_5h_used + ?,
+           quota_1w_used = quota_1w_used + ?,
+           updated_at = ?
+       WHERE account_id = ? AND model_id = ?`,
+      [payload.tokensUsed, payload.tokensUsed, nowIso, payload.accountId, payload.modelId]
+    );
+
+    this.persist();
+    return this.getAccountById(payload.accountId)!;
+  }
+
+  deleteAccount(id: string): void {
+    this.db.run('DELETE FROM usage_logs WHERE account_id = ?', [id]);
+    this.db.run('DELETE FROM account_models WHERE account_id = ?', [id]);
+    this.db.run('DELETE FROM accounts WHERE id = ?', [id]);
+    this.persist();
+  }
+
+  private mapAccountRow(row: Record<string, unknown>): AccountRecord {
+    const id = String(row.id);
+    const modelRows = this.queryAll<Record<string, unknown>>(
+      'SELECT * FROM account_models WHERE account_id = ? ORDER BY is_available DESC, model_name ASC',
+      [id]
+    );
+
+    const models: AccountModel[] = modelRows.map((m) => ({
+      id: String(m.id),
+      accountId: String(m.account_id),
+      modelId: String(m.model_id),
+      modelName: String(m.model_name),
+      isAvailable: Number(m.is_available) === 1,
+      quota5hUsed: Number(m.quota_5h_used),
+      quota5hLimit: Number(m.quota_5h_limit),
+      quota5hResetAt: m.quota_5h_reset_at ? String(m.quota_5h_reset_at) : null,
+      quota1wUsed: Number(m.quota_1w_used),
+      quota1wLimit: Number(m.quota_1w_limit),
+      quota1wResetAt: m.quota_1w_reset_at ? String(m.quota_1w_reset_at) : null,
+      updatedAt: String(m.updated_at)
+    }));
+
+    const usageAgg = this.queryOne<{ owner_tokens: number | null; other_tokens: number | null }>(
+      `SELECT
+        SUM(CASE WHEN is_owner = 1 THEN tokens_used ELSE 0 END) AS owner_tokens,
+        SUM(CASE WHEN is_owner = 0 THEN tokens_used ELSE 0 END) AS other_tokens
+       FROM usage_logs WHERE account_id = ?`,
+      [id]
+    );
+
+    return {
+      id,
+      email: String(row.email),
+      displayName: String(row.display_name),
+      planTier: String(row.plan_tier) as PlanTier,
+      billingType: String(row.billing_type) as BillingType,
+      planStartAt: row.plan_start_at ? String(row.plan_start_at) : null,
+      planExpiresAt: row.plan_expires_at ? String(row.plan_expires_at) : null,
+      isActiveAntigravity: Number(row.is_active_antigravity) === 1,
+      assignedTo: String(row.assigned_to),
+      chromeProfileDir: String(row.chrome_profile_dir),
+      status: String(row.status) as AccountStatus,
+      notes: String(row.notes),
+      lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      models,
+      tokensUsedByOwner: Number(usageAgg?.owner_tokens ?? 0),
+      tokensUsedByOthers: Number(usageAgg?.other_tokens ?? 0)
+    };
+  }
+
+  getAccountById(id: string): AccountRecord | null {
+    const row = this.queryOne<Record<string, unknown>>('SELECT * FROM accounts WHERE id = ?', [id]);
+    return row ? this.mapAccountRow(row) : null;
+  }
+
+  getAllAccounts(): AccountRecord[] {
+    const rows = this.queryAll<Record<string, unknown>>(
+      'SELECT * FROM accounts ORDER BY is_active_antigravity DESC, updated_at DESC'
+    );
+    return rows.map((r) => this.mapAccountRow(r));
+  }
+
+  getSummary(): DashboardSummary {
+    const accounts = this.getAllAccounts();
+    const activeAnti = accounts.find((a) => a.isActiveAntigravity);
+
+    const activeWithQuota5h = accounts.filter((a) =>
+      a.status === 'active' &&
+      a.models.some((m) => m.isAvailable && m.quota5hLimit > 0 && m.quota5hUsed < m.quota5hLimit)
+    ).length;
+
+    const activeWithQuota1w = accounts.filter((a) =>
+      a.status === 'active' &&
+      a.models.some((m) => m.isAvailable && m.quota1wLimit > 0 && m.quota1wUsed < m.quota1wLimit)
+    ).length;
+
+    return {
+      totalAccounts: accounts.length,
+      activeWithQuota5h,
+      activeWithQuota1w,
+      activeAntigravityEmail: activeAnti?.email ?? null,
+      totalTokensOwner: accounts.reduce((sum, a) => sum + a.tokensUsedByOwner, 0),
+      totalTokensOthers: accounts.reduce((sum, a) => sum + a.tokensUsedByOthers, 0)
+    };
+  }
+}

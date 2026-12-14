@@ -1,0 +1,127 @@
+export type PlanTier = 'free' | 'plus' | 'pro' | 'ultra';
+export type BillingType = 'free' | 'paid';
+export type AccountStatus = 'active' | 'needs_reauth' | 'revoked' | 'expired';
+
+export interface AccountModel {
+  id: string;
+  accountId: string;
+  modelId: string;
+  modelName: string;
+  isAvailable: boolean;
+  quota5hUsed: number;
+  quota5hLimit: number;
+  quota5hResetAt: string | null;
+  quota1wUsed: number;
+  quota1wLimit: number;
+  quota1wResetAt: string | null;
+  updatedAt: string;
+}
+
+export interface AccountRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  planTier: PlanTier;
+  billingType: BillingType;
+  planStartAt: string | null;
+  planExpiresAt: string | null;
+  isActiveAntigravity: boolean;
+  assignedTo: string;
+  chromeProfileDir: string;
+  status: AccountStatus;
+  notes: string;
+  lastSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  models: AccountModel[];
+  tokensUsedByOwner: number;
+  tokensUsedByOthers: number;
+}
+
+export interface UsageLogRecord {
+  id: string;
+  accountId: string;
+  modelId: string;
+  tokensUsed: number;
+  usedBy: string;
+  isOwner: boolean;
+  recordedAt: string;
+}
+
+export interface CreateAccountInput {
+  email: string;
+  displayName: string;
+  planTier?: PlanTier;
+  billingType?: BillingType;
+  planStartAt?: string | null;
+  planExpiresAt?: string | null;
+  assignedTo?: string;
+  chromeProfileDir?: string;
+  notes?: string;
+}
+
+export interface UpdateAccountInput {
+  id: string;
+  displayName?: string;
+  planTier?: PlanTier;
+  billingType?: BillingType;
+  planStartAt?: string | null;
+  planExpiresAt?: string | null;
+  assignedTo?: string;
+  chromeProfileDir?: string;
+  status?: AccountStatus;
+  notes?: string;
+  isActiveAntigravity?: boolean;
+}
+
+export interface ChromeProfileInfo {
+  profileDirName: string;
+  fullPath: string;
+  name: string;
+  userName: string;
+}
+
+export interface ExportBundleResult {
+  filePath: string;
+  accountCount: number;
+  encrypted: boolean;
+}
+
+export interface ImportBundleResult {
+  importedCount: number;
+  skippedCount: number;
+  warnings: string[];
+}
+
+export interface DashboardSummary {
+  totalAccounts: number;
+  activeWithQuota5h: number;
+  activeWithQuota1w: number;
+  activeAntigravityEmail: string | null;
+  totalTokensOwner: number;
+  totalTokensOthers: number;
+}
+
+export interface ManageAccountApi {
+  getAccounts: () => Promise<AccountRecord[]>;
+  getSummary: () => Promise<DashboardSummary>;
+  createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
+  updateAccount: (input: UpdateAccountInput) => Promise<AccountRecord>;
+  deleteAccount: (id: string) => Promise<void>;
+  syncAccountNow: (id: string) => Promise<AccountRecord>;
+  syncAllAccounts: () => Promise<AccountRecord[]>;
+  recordUsage: (payload: {
+    accountId: string;
+    modelId: string;
+    tokensUsed: number;
+    usedBy: string;
+    isOwner: boolean;
+  }) => Promise<AccountRecord>;
+  scanChromeProfiles: () => Promise<ChromeProfileInfo[]>;
+  openChromeProfile: (profileDir: string) => Promise<{ ok: boolean; message?: string }>;
+  exportProfiles: (payload: { accountIds: string[]; password?: string }) => Promise<ExportBundleResult | null>;
+  importProfiles: (payload: { password?: string }) => Promise<ImportBundleResult | null>;
+  getAntigravityActiveEmail: () => Promise<string | null>;
+  setAntigravityActiveEmail: (email: string | null) => Promise<AccountRecord[]>;
+  onAccountsUpdated: (cb: (accounts: AccountRecord[]) => void) => () => void;
+}

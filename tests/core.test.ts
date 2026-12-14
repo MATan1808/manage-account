@@ -1,0 +1,114 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { deserializeBundle, serializeBundle } from '../electron/bundleCrypto';
+import { scanChromeProfiles } from '../electron/chromeProfiles';
+import { AccountDatabase } from '../electron/db';
+
+describe('AccountDatabase & Real-time Sync', () => {
+  it('creates accounts, updates models dynamically when tier changes, and tracks active Antigravity account', async () => {
+    const db = await AccountDatabase.create(':memory:');
+
+    const acc = db.createAccount({
+      email: 'tan@360.org.vn',
+      displayName: 'Tân 360',
+      planTier: 'free',
+      billingType: 'free',
+      assignedTo: 'Anh Tân'
+    });
+
+    const freeModels = acc.models.filter((m) => m.isAvailable).map((m) => m.modelId);
+    expect(freeModels).toContain('gemini-4-hydrogen-medium');
+    expect(freeModels).not.toContain('claude-opus-5-5-medium');
+
+    // Upgrade real-time to Pro -> Claude Opus 5.5 & Sonnet 5.5 become available
+    const upgraded = db.applyRealtimeSync(acc.id, {
+      planTier: 'pro',
+      billingType: 'paid',
+      status: 'active'
+    });
+    const proModels = upgraded.models.filter((m) => m.isAvailable).map((m) => m.modelId);
+    expect(proModels).toContain('claude-opus-5-5-medium');
+    expect(proModels).toContain('orchestrator-gemini-4-neon-high');
+
+    // Mark active on Antigravity
+    const list = db.setAntigravityActiveEmail('tan@360.org.vn');
+    expect(list.find((a) => a.id === acc.id)?.isActiveAntigravity).toBe(true);
+
+    // Record usage for owner and another user
+    db.recordUsage({
+      accountId: acc.id,
+      modelId: 'claude-opus-5-5-medium',
+      tokensUsed: 1500,
+      usedBy: 'Anh Tân',
+      isOwner: true
+    });
+    const afterUsage = db.recordUsage({
+      accountId: acc.id,
+      modelId: 'claude-opus-5-5-medium',
+      tokensUsed: 500,
+      usedBy: 'Nhân viên A',
+      isOwner: false
+    });
+
+    expect(afterUsage.tokensUsedByOwner).toBe(1500);
+    expect(afterUsage.tokensUsedByOthers).toBe(500);
+
+    const summary = db.getSummary();
+    expect(summary.totalAccounts).toBe(1);
+    expect(summary.activeAntigravityEmail).toBe('tan@360.org.vn');
+    expect(summary.totalTokensOwner).toBe(1500);
+    expect(summary.totalTokensOthers).toBe(500);
+
+    db.close();
+  });
+});
+
+describe('Bundle Export / Import Encryption', () => {
+  it('serializes and deserializes encrypted .macc bundle with AES-256-GCM', async () => {
+    const db = await AccountDatabase.create(':memory:');
+    const acc = db.createAccount({
+      email: 'ultra@360.org.vn',
+      displayName: 'Ultra Acc',
+      planTier: 'ultra',
+      billingType: 'paid',
+      assignedTo: 'Anh Tân',
+      chromeProfileDir: 'Profile 3'
+    });
+
+    const encrypted = serializeBundle([acc], 'secret-pass-123');
+    expect(() => deserializeBundle(encrypted, 'wrong-pass')).toThrow();
+
+    const restored = deserializeBundle(encrypted, 'secret-pass-123');
+    expect(restored.accounts).toHaveLength(1);
+    expect(restored.accounts[0].email).toBe('ultra@360.org.vn');
+    expect(restored.accounts[0].chromeProfileDir).toBe('Profile 3');
+
+    db.close();
+  });
+});
+
+describe('Chrome Profile Scanner', () => {
+  it('reads profiles from a Chrome Local State JSON file', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-test-'));
+    fs.writeFileSync(
+      path.join(tmpDir, 'Local State'),
+      JSON.stringify({
+        profile: {
+          info_cache: {
+            Default: { name: 'Tân Ma', user_name: 'tanma@gmail.com' },
+            'Profile 1': { name: '4M Gemini', user_name: '4m@gmail.com' }
+          }
+        }
+      })
+    );
+
+    const profiles = scanChromeProfiles(tmpDir);
+    expect(profiles).toHaveLength(2);
+    expect(profiles[0].name).toBe('4M Gemini');
+    expect(profiles[1].userName).toBe('tanma@gmail.com');
+
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+});
