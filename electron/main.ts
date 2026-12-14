@@ -3,6 +3,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { AntigravityWatcher, extractActiveEmailFromState } from './antigravityWatcher';
+import {
+  fetchAntigravityQuotaSummary,
+  getDefaultAntigravityOAuth
+} from './antigravityQuota';
 import { deserializeBundle, serializeBundle } from './bundleCrypto';
 import { openChromeProfile, scanChromeProfiles } from './chromeProfiles';
 import { AccountDatabase } from './db';
@@ -44,7 +48,29 @@ function resolveSqlWasmPath(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
-function evaluateRealtimeStatus(account: AccountRecord): AccountRecord {
+async function evaluateRealtimeStatus(account: AccountRecord): Promise<AccountRecord> {
+  const tokens = db.getAccountTokens(account.id);
+  if (tokens && (tokens.accessToken || tokens.refreshToken)) {
+    try {
+      const defaults = getDefaultAntigravityOAuth();
+      const clientId = db.getSetting('oauth_client_id') || defaults.clientId;
+      const clientSecret = db.getSetting('oauth_client_secret') || defaults.clientSecret;
+      const { quota, newAccessToken } = await fetchAntigravityQuotaSummary({
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        projectId: tokens.projectId,
+        clientId,
+        clientSecret
+      });
+      if (newAccessToken) {
+        db.saveAccountTokens(account.id, { accessToken: newAccessToken });
+      }
+      return db.applyLiveQuotaBuckets(account.id, quota);
+    } catch {
+      // Fallback to local expiry check if offline or token needs reauth
+    }
+  }
+
   const now = Date.now();
   const isExpired =
     account.planExpiresAt !== null &&
@@ -149,17 +175,17 @@ function registerIpcHandlers(): void {
     broadcastAccounts();
   });
 
-  ipcMain.handle('accounts:syncOne', (_e, id: string) => {
+  ipcMain.handle('accounts:syncOne', async (_e, id: string) => {
     const existing = db.getAccountById(id);
     if (!existing) throw new Error('Account not found');
-    const synced = evaluateRealtimeStatus(existing);
+    const synced = await evaluateRealtimeStatus(existing);
     broadcastAccounts();
     return synced;
   });
 
-  ipcMain.handle('accounts:syncAll', () => {
+  ipcMain.handle('accounts:syncAll', async () => {
     const all = db.getAllAccounts();
-    const updated = all.map(evaluateRealtimeStatus);
+    const updated = await Promise.all(all.map((acc) => evaluateRealtimeStatus(acc)));
     broadcastAccounts();
     return updated;
   });
@@ -179,10 +205,13 @@ function registerIpcHandlers(): void {
     openChromeProfile(profileDir || '', url)
   );
 
-  ipcMain.handle('oauth:getSettings', (): OAuthClientSettings => ({
-    clientId: db.getSetting('oauth_client_id') || '',
-    clientSecret: db.getSetting('oauth_client_secret') || ''
-  }));
+  ipcMain.handle('oauth:getSettings', (): OAuthClientSettings => {
+    const defaults = getDefaultAntigravityOAuth();
+    return {
+      clientId: db.getSetting('oauth_client_id') || defaults.clientId,
+      clientSecret: db.getSetting('oauth_client_secret') || defaults.clientSecret
+    };
+  });
 
   ipcMain.handle('oauth:saveSettings', (_e, settings: OAuthClientSettings) => {
     db.setSetting('oauth_client_id', settings.clientId.trim());
@@ -206,7 +235,7 @@ function registerIpcHandlers(): void {
     });
 
     const existing = db.getAllAccounts().find((a) => a.email.toLowerCase() === user.email.toLowerCase());
-    const saved = existing
+    let saved = existing
       ? db.updateAccount({
           id: existing.id,
           displayName: user.displayName,
@@ -222,15 +251,35 @@ function registerIpcHandlers(): void {
           assignedTo: 'Anh Tân'
         });
 
+    db.saveAccountTokens(saved.id, {
+      accessToken: user.accessToken,
+      refreshToken: user.refreshToken,
+      projectId: 'aicode-consumers'
+    });
+
+    try {
+      const { quota } = await fetchAntigravityQuotaSummary({
+        accessToken: user.accessToken,
+        refreshToken: user.refreshToken,
+        projectId: 'aicode-consumers',
+        clientId: ctx.clientId,
+        clientSecret: ctx.clientSecret
+      });
+      saved = db.applyLiveQuotaBuckets(saved.id, quota);
+    } catch {
+      // Keep created account even if quota endpoint is temporarily unreachable
+    }
+
     broadcastAccounts();
     return saved;
   };
 
   ipcMain.handle('oauth:start', async (_e, chromeProfileDir?: string) => {
-    const clientId = db.getSetting('oauth_client_id') || '';
-    const clientSecret = db.getSetting('oauth_client_secret') || '';
+    const defaults = getDefaultAntigravityOAuth();
+    const clientId = db.getSetting('oauth_client_id') || defaults.clientId;
+    const clientSecret = db.getSetting('oauth_client_secret') || defaults.clientSecret;
     if (!clientId) {
-      throw new Error('Chưa cấu hình Google OAuth Client ID. Vui lòng nhập Client ID trong mục Cài đặt OAuth.');
+      throw new Error('Chưa tìm thấy OAuth Client ID. Vui lòng nhập Client ID trong mục OAuth Config.');
     }
 
     const state = crypto.randomBytes(16).toString('hex');
@@ -366,8 +415,9 @@ app.whenReady().then(async () => {
   // Safe background sync every 90 seconds (rate-limited, no Google API spam)
   syncTimer = setInterval(() => {
     const all = db.getAllAccounts();
-    all.forEach(evaluateRealtimeStatus);
-    broadcastAccounts();
+    void Promise.all(all.map((acc) => evaluateRealtimeStatus(acc))).then(() => {
+      broadcastAccounts();
+    });
   }, 90_000);
 });
 

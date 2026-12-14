@@ -38,7 +38,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
     void window.manageAccountApi.getOAuthSettings().then((s) => {
       setClientId(s.clientId);
       setClientSecret(s.clientSecret);
-      setShowConfig(!s.clientId);
+      setShowConfig(false);
     });
 
     const unsub = window.manageAccountApi.onOAuthCompleted((acc) => {

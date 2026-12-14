@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import initSqlJs, { Database } from 'sql.js';
 import { v4 as uuidv4 } from 'uuid';
+import { AntigravityQuotaResult } from './antigravityQuota';
 import { ANTIGRAVITY_MODEL_CATALOG, isModelAvailableForTier } from './catalog';
 import {
   AccountModel,
@@ -49,6 +50,15 @@ export class AccountDatabase {
     const cols = this.queryAll<{ name: string }>('PRAGMA table_info(accounts)');
     if (!cols.some((c) => c.name === 'session_partition')) {
       this.db.run("ALTER TABLE accounts ADD COLUMN session_partition TEXT NOT NULL DEFAULT ''");
+    }
+    if (!cols.some((c) => c.name === 'access_token')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN access_token TEXT NOT NULL DEFAULT ''");
+    }
+    if (!cols.some((c) => c.name === 'refresh_token')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN refresh_token TEXT NOT NULL DEFAULT ''");
+    }
+    if (!cols.some((c) => c.name === 'project_id')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN project_id TEXT NOT NULL DEFAULT 'aicode-consumers'");
     }
   }
 
@@ -258,6 +268,96 @@ export class AccountDatabase {
 
     this.persist();
     return this.getAccountById(input.id)!;
+  }
+
+  saveAccountTokens(
+    accountId: string,
+    tokens: { accessToken: string; refreshToken?: string; projectId?: string }
+  ): void {
+    const nowIso = new Date().toISOString();
+    this.db.run(
+      `UPDATE accounts SET
+        access_token = ?,
+        refresh_token = COALESCE(NULLIF(?, ''), refresh_token),
+        project_id = COALESCE(NULLIF(?, ''), project_id),
+        updated_at = ?
+      WHERE id = ?`,
+      [tokens.accessToken, tokens.refreshToken || '', tokens.projectId || '', nowIso, accountId]
+    );
+    this.persist();
+  }
+
+  getAccountTokens(accountId: string): { accessToken: string; refreshToken: string; projectId: string } | null {
+    const row = this.queryOne<{ access_token: string; refresh_token: string; project_id: string }>(
+      'SELECT access_token, refresh_token, project_id FROM accounts WHERE id = ?',
+      [accountId]
+    );
+    if (!row) return null;
+    return {
+      accessToken: row.access_token || '',
+      refreshToken: row.refresh_token || '',
+      projectId: row.project_id || 'aicode-consumers'
+    };
+  }
+
+  applyLiveQuotaBuckets(accountId: string, quota: AntigravityQuotaResult): AccountRecord {
+    const nowIso = new Date().toISOString();
+    const billing: BillingType = quota.planTier === 'free' ? 'free' : 'paid';
+
+    this.db.run(
+      `UPDATE accounts SET
+        plan_tier = ?,
+        billing_type = ?,
+        status = 'active',
+        last_synced_at = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [quota.planTier, billing, nowIso, nowIso, accountId]
+    );
+
+    this.syncModelsForTier(accountId, quota.planTier);
+
+    const findBucket = (keyword: string, win: '5h' | 'weekly') =>
+      quota.buckets.find((b) => b.groupName.toLowerCase().includes(keyword) && b.window === win);
+
+    const g5h = findBucket('gemini', '5h');
+    const gw = findBucket('gemini', 'weekly');
+    const c5h = findBucket('claude', '5h');
+    const cw = findBucket('claude', 'weekly');
+
+    const models = this.queryAll<{ id: string; model_id: string; quota_5h_limit: number; quota_1w_limit: number }>(
+      'SELECT id, model_id, quota_5h_limit, quota_1w_limit FROM account_models WHERE account_id = ?',
+      [accountId]
+    );
+
+    for (const m of models) {
+      const isClaude = m.model_id.includes('claude');
+      const b5h = isClaude ? c5h : g5h;
+      const bw = isClaude ? cw : gw;
+
+      const used5h =
+        b5h && b5h.remainingPercent !== null
+          ? Math.round(((100 - b5h.remainingPercent) / 100) * m.quota_5h_limit)
+          : 0;
+      const used1w =
+        bw && bw.remainingPercent !== null
+          ? Math.round(((100 - bw.remainingPercent) / 100) * m.quota_1w_limit)
+          : 0;
+
+      this.db.run(
+        `UPDATE account_models SET
+          quota_5h_used = ?,
+          quota_1w_used = ?,
+          quota_5h_reset_at = COALESCE(?, quota_5h_reset_at),
+          quota_1w_reset_at = COALESCE(?, quota_1w_reset_at),
+          updated_at = ?
+        WHERE id = ?`,
+        [used5h, used1w, b5h?.resetTime ?? null, bw?.resetTime ?? null, nowIso, m.id]
+      );
+    }
+
+    this.persist();
+    return this.getAccountById(accountId)!;
   }
 
   applyRealtimeSync(

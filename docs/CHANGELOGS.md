@@ -1,5 +1,9 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.3.0 (2026-12-14)
+- [NEW] Tích hợp sẵn cấu hình OAuth Google Antigravity của **9Router** (`electron/antigravityQuota.ts`), mở Chrome đăng nhập ngay 1 click không cần tự điền Client ID.
+- [NEW] Kết nối trực tiếp API real-time `retrieveUserQuotaSummary` để lấy gói thực tế (`Pro` / `Free`), phần trăm quota **5 giờ** & **1 tuần** cho từng nhóm model (`Claude`, `Gemini`) và thời điểm reset.
+
 ## v1.2.0 (2026-12-14)
 - [NEW] Xây dựng luồng **Connect Google / Antigravity** chuẩn phong cách **9Router** (`electron/oauthServer.ts`, `src/components/ConnectModal.tsx`): Local OAuth2 PKCE Callback Server (`http://127.0.0.1:<port>/callback`), mở đúng Chrome Profile để chọn tài khoản 1 click, kèm Step 1 Copy URL & Step 2 Paste Callback URL thủ công.
 - [NEW] Thêm cấu hình `OAuth Client ID / Client Secret` lưu trong `app_settings` (SQLite) và bổ sung unit test cho OAuth2 PKCE helpers.

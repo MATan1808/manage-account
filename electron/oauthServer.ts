@@ -37,7 +37,10 @@ export function buildGoogleAuthUrl(params: {
   url.searchParams.set('client_id', params.clientId);
   url.searchParams.set('redirect_uri', params.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', 'openid email profile');
+  url.searchParams.set(
+    'scope',
+    'https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile'
+  );
   url.searchParams.set('access_type', 'offline');
   url.searchParams.set('prompt', 'select_account consent');
   url.searchParams.set('state', params.state);

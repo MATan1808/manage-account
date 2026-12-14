@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseAntigravityQuotaResponse } from '../electron/antigravityQuota';
 import { deserializeBundle, serializeBundle } from '../electron/bundleCrypto';
 import { scanChromeProfiles } from '../electron/chromeProfiles';
 import { AccountDatabase } from '../electron/db';
@@ -132,5 +133,39 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     const parsed = parseCallbackUrl('http://127.0.0.1:20129/callback?code=4/0Axyz&state=abc123');
     expect(parsed.code).toBe('4/0Axyz');
     expect(parsed.state).toBe('abc123');
+  });
+
+  it('parses Antigravity retrieveUserQuotaSummary response into real Pro tier & 5h/weekly buckets', async () => {
+    const quota = parseAntigravityQuotaResponse({
+      groups: [
+        {
+          displayName: 'Claude',
+          buckets: [
+            { window: '5h', remainingFraction: 0.75, disabled: false, resetTime: '2026-12-14T15:00:00Z' },
+            { window: 'weekly', remainingFraction: 0.5, disabled: false, resetTime: '2026-12-21T00:00:00Z' }
+          ]
+        },
+        {
+          displayName: 'Gemini',
+          buckets: [
+            { window: '5h', remainingFraction: 0.9, disabled: false, resetTime: '2026-12-14T15:00:00Z' },
+            { window: 'weekly', remainingFraction: 0.8, disabled: false, resetTime: '2026-12-21T00:00:00Z' }
+          ]
+        }
+      ]
+    });
+
+    expect(quota.planTier).toBe('pro');
+    expect(quota.buckets).toHaveLength(4);
+
+    const db = await AccountDatabase.create(':memory:');
+    const acc = db.createAccount({ email: 'pro@360.org.vn', displayName: 'Pro User' });
+    const updated = db.applyLiveQuotaBuckets(acc.id, quota);
+
+    expect(updated.planTier).toBe('pro');
+    const claudeModel = updated.models.find((m) => m.modelId === 'claude-opus-5-5-medium');
+    expect(claudeModel?.isAvailable).toBe(true);
+    expect(Math.round(((claudeModel!.quota5hLimit - claudeModel!.quota5hUsed) / claudeModel!.quota5hLimit) * 100)).toBe(75);
+    db.close();
   });
 });
