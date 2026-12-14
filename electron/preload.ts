@@ -7,6 +7,7 @@ const api: ManageAccountApi = {
   createAccount: (input) => ipcRenderer.invoke('accounts:create', input),
   loginWithGoogle: () => ipcRenderer.invoke('google:login'),
   openGoogleSession: (accountId) => ipcRenderer.invoke('google:openSession', accountId),
+  inspectGoogleFamily: (accountId) => ipcRenderer.invoke('google:inspectFamily', accountId),
   getOAuthSettings: () => ipcRenderer.invoke('oauth:getSettings'),
   saveOAuthSettings: (settings) => ipcRenderer.invoke('oauth:saveSettings', settings),
   startOAuthConnect: (chromeProfileDir) => ipcRenderer.invoke('oauth:start', chromeProfileDir),

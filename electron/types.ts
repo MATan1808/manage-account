@@ -1,6 +1,12 @@
 export type PlanTier = 'free' | 'plus' | 'pro' | 'ultra';
 export type BillingType = 'free' | 'paid';
 export type AccountStatus = 'active' | 'needs_reauth' | 'revoked' | 'expired';
+export type FarmRole = 'none' | 'owner' | 'member';
+
+export interface FarmMemberInfo {
+  email: string;
+  name: string;
+}
 
 export interface AccountModel {
   id: string;
@@ -44,6 +50,9 @@ export interface AccountRecord {
   updatedAt: string;
   models: AccountModel[];
   quotaBuckets: QuotaBucket[];
+  farmRole: FarmRole;
+  farmOwnerEmail: string | null;
+  farmMembers: FarmMemberInfo[];
   tokensUsedByOwner: number;
   tokensUsedByOthers: number;
 }
@@ -68,6 +77,8 @@ export interface CreateAccountInput {
   assignedTo?: string;
   chromeProfileDir?: string;
   sessionPartition?: string;
+  farmRole?: FarmRole;
+  farmOwnerEmail?: string | null;
   notes?: string;
 }
 
@@ -80,6 +91,9 @@ export interface UpdateAccountInput {
   planExpiresAt?: string | null;
   assignedTo?: string;
   chromeProfileDir?: string;
+  farmRole?: FarmRole;
+  farmOwnerEmail?: string | null;
+  farmMembers?: FarmMemberInfo[];
   status?: AccountStatus;
   notes?: string;
   isActiveAntigravity?: boolean;
@@ -137,6 +151,7 @@ export interface ManageAccountApi {
   createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
   loginWithGoogle: () => Promise<GoogleLoginResult | null>;
   openGoogleSession: (accountId: string) => Promise<AccountRecord | null>;
+  inspectGoogleFamily: (accountId: string) => Promise<AccountRecord | null>;
   getOAuthSettings: () => Promise<OAuthClientSettings>;
   saveOAuthSettings: (settings: OAuthClientSettings) => Promise<void>;
   startOAuthConnect: (chromeProfileDir?: string) => Promise<OAuthFlowSession>;

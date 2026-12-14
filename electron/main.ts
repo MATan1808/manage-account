@@ -10,7 +10,11 @@ import {
 import { deserializeBundle, serializeBundle } from './bundleCrypto';
 import { openChromeProfile, scanChromeProfiles } from './chromeProfiles';
 import { AccountDatabase } from './db';
-import { loginAndExtractGoogleAccount, openAndSyncAccountSession } from './googleSession';
+import {
+  inspectGoogleFamily,
+  loginAndExtractGoogleAccount,
+  openAndSyncAccountSession
+} from './googleSession';
 import { getDefault9RouterDbPath, readAntigravityFrom9Router } from './nineRouterImport';
 import {
   buildGoogleAuthUrl,
@@ -183,6 +187,19 @@ function registerIpcHandlers(): void {
         billingType: detected.billingType,
         status: 'active'
       });
+      broadcastAccounts();
+      return updated;
+    }
+    return existing;
+  });
+
+  ipcMain.handle('google:inspectFamily', async (_e, accountId: string) => {
+    const existing = db.getAccountById(accountId);
+    if (!existing) return null;
+    const partition = existing.sessionPartition || `persist:google-${existing.id}`;
+    const detected = await inspectGoogleFamily(mainWindow, partition, existing.email);
+    if (detected) {
+      const updated = db.applyDetectedFarmInfo(existing.id, detected);
       broadcastAccounts();
       return updated;
     }

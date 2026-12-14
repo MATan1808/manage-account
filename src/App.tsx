@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Clock,
+  Crown,
   DatabaseZap,
   Download,
   Gauge,
@@ -19,6 +20,7 @@ import type {
   ChromeProfileInfo,
   CreateAccountInput,
   DashboardSummary,
+  FarmRole,
   PlanTier,
   UpdateAccountInput
 } from '../electron/types';
@@ -27,10 +29,11 @@ import { AccountModal } from './components/AccountModal';
 import { AccountsTable } from './components/AccountsTable';
 import { BundleModal } from './components/BundleModal';
 import { ConnectModal } from './components/ConnectModal';
+import { FarmView } from './components/FarmView';
 import { SummaryBar } from './components/SummaryBar';
 import { UsageTable } from './components/UsageTable';
 
-type NavTab = 'quota' | 'accounts' | 'usage';
+type NavTab = 'quota' | 'accounts' | 'farm' | 'usage';
 type SortMode = 'default' | 'high_quota' | 'expiring_first';
 
 const EMPTY_SUMMARY: DashboardSummary = {
@@ -209,6 +212,24 @@ export default function App(): React.ReactElement {
     }
   };
 
+  const handleInspectFamily = async (accountId: string) => {
+    const updated = await window.manageAccountApi.inspectGoogleFamily(accountId);
+    if (updated) {
+      await refreshData();
+      showToast(`Đã cập nhật thông tin Farm cho ${updated.email}`);
+    }
+  };
+
+  const handleSetFarmRole = async (accountId: string, farmRole: FarmRole, farmOwnerEmail: string | null) => {
+    await window.manageAccountApi.updateAccount({
+      id: accountId,
+      farmRole,
+      farmOwnerEmail
+    });
+    await refreshData();
+    showToast('Đã cập nhật vai trò Farm');
+  };
+
   const handleBundleConfirm = async (password?: string) => {
     if (bundleModal.mode === 'export') {
       const res = await window.manageAccountApi.exportProfiles({ accountIds: [], password });
@@ -234,7 +255,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.5.3 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.6.0 · 9r Edition</div>
           </div>
         </div>
 
@@ -259,6 +280,17 @@ export default function App(): React.ReactElement {
             }`}
           >
             <Server className="h-4 w-4" /> Accounts ({summary.totalAccounts})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('farm')}
+            className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 font-medium transition-colors ${
+              activeTab === 'farm'
+                ? 'bg-orange-500/15 text-orange-400'
+                : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'
+            }`}
+          >
+            <Crown className="h-4 w-4" /> Quản lý Farm
           </button>
 
           <button
@@ -298,6 +330,7 @@ export default function App(): React.ReactElement {
               <Gauge className="h-5 w-5 text-orange-400" />
               {activeTab === 'quota' && 'Quota Tracker'}
               {activeTab === 'accounts' && 'Accounts / Providers'}
+              {activeTab === 'farm' && 'Quản lý Chủ Farm & Member'}
               {activeTab === 'usage' && 'Usage & Token Analytics'}
             </h1>
             <p className="text-xs text-zinc-500">
@@ -441,6 +474,12 @@ export default function App(): React.ReactElement {
                 onSync={handleSyncOne}
                 onOpenChrome={handleOpenChrome}
                 onOpenGoogleSession={handleOpenGoogleSession}
+              />
+            ) : activeTab === 'farm' ? (
+              <FarmView
+                accounts={filteredAccounts}
+                onInspectFamily={handleInspectFamily}
+                onSetFarmRole={handleSetFarmRole}
               />
             ) : (
               <UsageTable accounts={filteredAccounts} />

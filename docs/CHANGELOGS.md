@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.6.0 (2026-12-14)
+- [NEW] Thêm tính năng **Quản lý Chủ Farm & Member (Google Family)**: tab **Quản lý Farm** (`src/components/FarmView.tsx`), vai trò `Chủ Farm / Member` trong DB và nút **Quét Family** mở `families.google.com` tự nhận diện Chủ Farm + danh sách Member và tự động liên kết với các tài khoản sẵn có trong app.
+
 ## v1.5.3 (2026-12-14)
 - [NEW] Tự động đối chiếu email tài khoản với 20+ Chrome Profiles cục bộ (`Local State`) khi khởi động, khi nhập từ 9Router và khi bấm `Đồng bộ tất cả` để tự điền sẵn cột `CHROME PROFILE` và hiện nút mở Chrome Profile ngay.
 - [IMPROVE] Chuyển nút Quả địa cầu (`Phiên Google`) sang mở `https://myaccount.google.com/` thay vì mở Gemini.

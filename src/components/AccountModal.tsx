@@ -5,6 +5,7 @@ import type {
   BillingType,
   ChromeProfileInfo,
   CreateAccountInput,
+  FarmRole,
   PlanTier,
   UpdateAccountInput
 } from '../../electron/types';
@@ -33,6 +34,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [planExpiresAt, setPlanExpiresAt] = useState('');
   const [assignedTo, setAssignedTo] = useState('Anh Tân');
   const [chromeProfileDir, setChromeProfileDir] = useState('');
+  const [farmRole, setFarmRole] = useState<FarmRole>('none');
+  const [farmOwnerEmail, setFarmOwnerEmail] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -45,6 +48,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setPlanExpiresAt(editingAccount.planExpiresAt ? editingAccount.planExpiresAt.slice(0, 10) : '');
       setAssignedTo(editingAccount.assignedTo);
       setChromeProfileDir(editingAccount.chromeProfileDir);
+      setFarmRole(editingAccount.farmRole || 'none');
+      setFarmOwnerEmail(editingAccount.farmOwnerEmail || '');
       setNotes(editingAccount.notes);
     } else {
       setEmail('');
@@ -54,6 +59,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setPlanExpiresAt('');
       setAssignedTo('Anh Tân');
       setChromeProfileDir('');
+      setFarmRole('none');
+      setFarmOwnerEmail('');
       setNotes('');
     }
   }, [editingAccount, open]);
@@ -84,6 +91,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           planExpiresAt: expiresIso,
           assignedTo: assignedTo.trim() || 'Anh Tân',
           chromeProfileDir,
+          farmRole,
+          farmOwnerEmail: farmRole === 'member' ? farmOwnerEmail.trim() || null : farmRole === 'owner' ? email.trim() : null,
           notes
         });
       } else {
@@ -92,9 +101,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           displayName: displayName.trim() || email.trim(),
           planTier,
           billingType,
+          planStartAt: null,
           planExpiresAt: expiresIso,
           assignedTo: assignedTo.trim() || 'Anh Tân',
           chromeProfileDir,
+          farmRole,
+          farmOwnerEmail: farmRole === 'member' ? farmOwnerEmail.trim() || null : farmRole === 'owner' ? email.trim() : null,
           notes
         });
       }
@@ -215,6 +227,34 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               placeholder="VD: Anh Tân, Nhân viên A..."
               className="w-full rounded-lg border border-zinc-700 bg-surface-850 px-3 py-2 text-zinc-100 outline-none focus:border-indigo-500"
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">Vai trò Farm (Google Family)</label>
+              <select
+                value={farmRole}
+                onChange={(e) => setFarmRole(e.target.value as FarmRole)}
+                className="w-full rounded-lg border border-zinc-700 bg-surface-850 px-3 py-2 text-zinc-100 outline-none focus:border-indigo-500"
+              >
+                <option value="none">Không thuộc Farm</option>
+                <option value="owner">Chủ Farm (Family Manager)</option>
+                <option value="member">Member trong Farm</option>
+              </select>
+            </div>
+
+            {farmRole === 'member' && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-400">Email Chủ Farm</label>
+                <input
+                  type="email"
+                  value={farmOwnerEmail}
+                  onChange={(e) => setFarmOwnerEmail(e.target.value)}
+                  placeholder="chufarm@gmail.com"
+                  className="w-full rounded-lg border border-zinc-700 bg-surface-850 px-3 py-2 text-zinc-100 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
           </div>
 
           <div>

@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { BillingType, GoogleLoginResult, PlanTier } from './types';
+import { BillingType, FarmMemberInfo, FarmRole, GoogleLoginResult, PlanTier } from './types';
 
 interface ExtractedPageInfo {
   email: string | null;
@@ -191,5 +191,98 @@ export async function openAndSyncAccountSession(
     });
 
     void win.loadURL('https://myaccount.google.com/');
+  });
+}
+
+const FAMILY_EXTRACT_SCRIPT = `(() => {
+  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g;
+  const text = document.body ? document.body.innerText : '';
+  const lower = text.toLowerCase();
+
+  let farmRole = 'none';
+  if (
+    lower.includes('family manager') ||
+    lower.includes('người quản lý gia đình') ||
+    lower.includes('send invitations') ||
+    lower.includes('gửi lời mời') ||
+    lower.includes('invite family') ||
+    lower.includes('mời thành viên')
+  ) {
+    farmRole = 'owner';
+  } else if (
+    lower.includes('family member') ||
+    lower.includes('thành viên gia đình') ||
+    lower.includes('leave family group') ||
+    lower.includes('rời khỏi nhóm gia đình')
+  ) {
+    farmRole = 'member';
+  }
+
+  const emails = Array.from(new Set((text.match(emailRegex) || []).map((e) => e.toLowerCase())));
+  const members = emails.map((email) => ({ email, name: email.split('@')[0] }));
+  return { farmRole, members };
+})();`;
+
+export async function inspectGoogleFamily(
+  parent: BrowserWindow | null,
+  sessionPartition: string,
+  ownerEmail: string
+): Promise<{ farmRole: FarmRole; farmOwnerEmail: string | null; farmMembers: FarmMemberInfo[] } | null> {
+  return new Promise((resolve) => {
+    let detected: { farmRole: FarmRole; members: FarmMemberInfo[] } | null = null;
+
+    const win = new BrowserWindow({
+      width: 980,
+      height: 760,
+      parent: parent ?? undefined,
+      title: `Kiểm tra Google Family (Chủ Farm): ${ownerEmail}`,
+      backgroundColor: '#09090b',
+      webPreferences: {
+        partition: sessionPartition,
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    });
+
+    const inspect = async () => {
+      if (win.isDestroyed()) return;
+      const url = win.webContents.getURL();
+      if (!url.includes('families.google.com')) return;
+      await new Promise((r) => setTimeout(r, 1500));
+      try {
+        const res = (await win.webContents.executeJavaScript(FAMILY_EXTRACT_SCRIPT, true)) as {
+          farmRole: FarmRole;
+          members: FarmMemberInfo[];
+        };
+        if (res) {
+          detected = res;
+        }
+      } catch {
+        // Ignore transient DOM error
+      }
+    };
+
+    win.webContents.on('did-finish-load', () => {
+      void inspect();
+    });
+    win.webContents.on('did-navigate-in-page', () => {
+      void inspect();
+    });
+
+    win.on('closed', () => {
+      if (!detected) {
+        resolve(null);
+        return;
+      }
+      const lowerOwner = ownerEmail.trim().toLowerCase();
+      const filteredMembers = detected.members.filter((m) => m.email !== lowerOwner);
+      resolve({
+        farmRole: detected.farmRole,
+        farmOwnerEmail: detected.farmRole === 'owner' ? lowerOwner : null,
+        farmMembers: filteredMembers
+      });
+    });
+
+    void win.loadURL('https://families.google.com/families');
   });
 }

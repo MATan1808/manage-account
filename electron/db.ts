@@ -11,6 +11,8 @@ import {
   BillingType,
   CreateAccountInput,
   DashboardSummary,
+  FarmMemberInfo,
+  FarmRole,
   PlanTier,
   UpdateAccountInput
 } from './types';
@@ -62,6 +64,15 @@ export class AccountDatabase {
     }
     if (!cols.some((c) => c.name === 'quota_buckets')) {
       this.db.run("ALTER TABLE accounts ADD COLUMN quota_buckets TEXT NOT NULL DEFAULT '[]'");
+    }
+    if (!cols.some((c) => c.name === 'farm_role')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN farm_role TEXT NOT NULL DEFAULT 'none'");
+    }
+    if (!cols.some((c) => c.name === 'farm_owner_email')) {
+      this.db.run('ALTER TABLE accounts ADD COLUMN farm_owner_email TEXT');
+    }
+    if (!cols.some((c) => c.name === 'farm_members')) {
+      this.db.run("ALTER TABLE accounts ADD COLUMN farm_members TEXT NOT NULL DEFAULT '[]'");
     }
   }
 
@@ -234,6 +245,11 @@ export class AccountDatabase {
     const nowIso = new Date().toISOString();
     const nextTier = input.planTier ?? existing.planTier;
     const nextBilling = input.billingType ?? existing.billingType;
+    const nextFarmRole = input.farmRole ?? existing.farmRole;
+    const nextFarmOwner =
+      input.farmOwnerEmail !== undefined ? input.farmOwnerEmail : existing.farmOwnerEmail;
+    const nextFarmMembers =
+      input.farmMembers !== undefined ? input.farmMembers : existing.farmMembers;
 
     this.db.run(
       `UPDATE accounts SET
@@ -244,6 +260,9 @@ export class AccountDatabase {
         plan_expires_at = ?,
         assigned_to = ?,
         chrome_profile_dir = ?,
+        farm_role = ?,
+        farm_owner_email = ?,
+        farm_members = ?,
         status = ?,
         notes = ?,
         is_active_antigravity = ?,
@@ -257,6 +276,9 @@ export class AccountDatabase {
         input.planExpiresAt !== undefined ? input.planExpiresAt : existing.planExpiresAt,
         input.assignedTo ?? existing.assignedTo,
         input.chromeProfileDir ?? existing.chromeProfileDir,
+        nextFarmRole,
+        nextFarmOwner ? nextFarmOwner.trim().toLowerCase() : null,
+        JSON.stringify(nextFarmMembers),
         input.status ?? existing.status,
         input.notes ?? existing.notes,
         input.isActiveAntigravity !== undefined ? (input.isActiveAntigravity ? 1 : 0) : (existing.isActiveAntigravity ? 1 : 0),
@@ -271,6 +293,47 @@ export class AccountDatabase {
 
     this.persist();
     return this.getAccountById(input.id)!;
+  }
+
+  applyDetectedFarmInfo(
+    accountId: string,
+    payload: { farmRole: FarmRole; farmOwnerEmail: string | null; farmMembers: FarmMemberInfo[] }
+  ): AccountRecord {
+    const ownerAcc = this.getAccountById(accountId);
+    if (!ownerAcc) throw new Error(`Account not found: ${accountId}`);
+
+    const nowIso = new Date().toISOString();
+    this.db.run(
+      `UPDATE accounts SET
+        farm_role = ?,
+        farm_owner_email = ?,
+        farm_members = ?,
+        updated_at = ?
+      WHERE id = ?`,
+      [
+        payload.farmRole,
+        payload.farmOwnerEmail ? payload.farmOwnerEmail.trim().toLowerCase() : null,
+        JSON.stringify(payload.farmMembers),
+        nowIso,
+        accountId
+      ]
+    );
+
+    // Auto-link any existing member accounts in DB to this Farm Owner
+    if (payload.farmRole === 'owner' && payload.farmMembers.length > 0) {
+      for (const m of payload.farmMembers) {
+        const memEmail = m.email.trim().toLowerCase();
+        if (memEmail && memEmail !== ownerAcc.email.toLowerCase()) {
+          this.db.run(
+            `UPDATE accounts SET farm_role = 'member', farm_owner_email = ?, updated_at = ? WHERE LOWER(email) = ?`,
+            [ownerAcc.email.toLowerCase(), nowIso, memEmail]
+          );
+        }
+      }
+    }
+
+    this.persist();
+    return this.getAccountById(accountId)!;
   }
 
   saveAccountTokens(
@@ -515,6 +578,15 @@ export class AccountDatabase {
       quotaBuckets = [];
     }
 
+    let farmMembers: FarmMemberInfo[] = [];
+    try {
+      if (row.farm_members) {
+        farmMembers = JSON.parse(String(row.farm_members)) as FarmMemberInfo[];
+      }
+    } catch {
+      farmMembers = [];
+    }
+
     return {
       id,
       email: String(row.email),
@@ -534,6 +606,9 @@ export class AccountDatabase {
       updatedAt: String(row.updated_at),
       models,
       quotaBuckets,
+      farmRole: (row.farm_role ? String(row.farm_role) : 'none') as FarmRole,
+      farmOwnerEmail: row.farm_owner_email ? String(row.farm_owner_email) : null,
+      farmMembers,
       tokensUsedByOwner: Number(usageAgg?.owner_tokens ?? 0),
       tokensUsedByOthers: Number(usageAgg?.other_tokens ?? 0)
     };

@@ -225,4 +225,27 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     expect(imported[0].refreshToken).toBe('ref1');
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
+
+  it('links Farm Owner and Member accounts automatically via applyDetectedFarmInfo', async () => {
+    const db = await AccountDatabase.create(':memory:');
+    const owner = db.createAccount({ email: 'owner@360.org.vn', displayName: 'Chủ Farm' });
+    const member = db.createAccount({ email: 'mem1@360.org.vn', displayName: 'Member 1' });
+
+    const updatedOwner = db.applyDetectedFarmInfo(owner.id, {
+      farmRole: 'owner',
+      farmOwnerEmail: 'owner@360.org.vn',
+      farmMembers: [
+        { email: 'mem1@360.org.vn', name: 'Member 1' },
+        { email: 'mem2@gmail.com', name: 'External Member' }
+      ]
+    });
+
+    expect(updatedOwner.farmRole).toBe('owner');
+    expect(updatedOwner.farmMembers).toHaveLength(2);
+
+    const updatedMember = db.getAccountById(member.id);
+    expect(updatedMember?.farmRole).toBe('member');
+    expect(updatedMember?.farmOwnerEmail).toBe('owner@360.org.vn');
+    db.close();
+  });
 });
