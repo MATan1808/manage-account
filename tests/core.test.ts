@@ -246,6 +246,21 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     const updatedMember = db.getAccountById(member.id);
     expect(updatedMember?.farmRole).toBe('member');
     expect(updatedMember?.farmOwnerEmail).toBe('owner@360.org.vn');
+
+    // Test Usage Analytics by day and model
+    db.recordUsage({
+      accountId: owner.id,
+      modelId: 'Gemini Models',
+      tokensUsed: 250000,
+      usedBy: 'Anh Tân',
+      isOwner: true
+    });
+    const analytics = db.getUsageAnalytics(7);
+    expect(analytics.daily).toHaveLength(7);
+    expect(analytics.todayTokens).toBe(250000);
+    expect(analytics.byModel[0].modelId).toBe('Gemini Models');
+    expect(analytics.recentLogs).toHaveLength(1);
+
     db.close();
   });
 });

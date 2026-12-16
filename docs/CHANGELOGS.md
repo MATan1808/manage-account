@@ -1,5 +1,11 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.7.0 (2026-12-16)
+- [NEW] Nâng cấp tab **Usage & Token Analytics** thành Dashboard trực quan chuẩn 9Router (`electron/db.ts` -> `getUsageAnalytics`, `src/components/UsageTable.tsx`):
+  - KPI **Hôm nay**, **Tổng 7/14/30 ngày**, **Trung bình/ngày**.
+  - **Biểu đồ cột tiêu hao theo từng ngày** (tách màu **Anh Tân** vs **Người khác**).
+  - **Phân bổ theo nhóm Model** và **Nhật ký tiêu hao theo ngày/giờ**.
+
 ## v1.6.0 (2026-12-14)
 - [NEW] Thêm tính năng **Quản lý Chủ Farm & Member (Google Family)**: tab **Quản lý Farm** (`src/components/FarmView.tsx`), vai trò `Chủ Farm / Member` trong DB và nút **Quét Family** mở `families.google.com` tự nhận diện Chủ Farm + danh sách Member và tự động liên kết với các tài khoản sẵn có trong app.
 

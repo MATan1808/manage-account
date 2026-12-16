@@ -22,7 +22,8 @@ import type {
   DashboardSummary,
   FarmRole,
   PlanTier,
-  UpdateAccountInput
+  UpdateAccountInput,
+  UsageAnalytics
 } from '../electron/types';
 import { AccountCard } from './components/AccountCard';
 import { AccountModal } from './components/AccountModal';
@@ -49,6 +50,8 @@ export default function App(): React.ReactElement {
   const [activeTab, setActiveTab] = useState<NavTab>('quota');
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
   const [summary, setSummary] = useState<DashboardSummary>(EMPTY_SUMMARY);
+  const [usageAnalytics, setUsageAnalytics] = useState<UsageAnalytics | null>(null);
+  const [usageDays, setUsageDays] = useState<number>(14);
   const [chromeProfiles, setChromeProfiles] = useState<ChromeProfileInfo[]>([]);
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | PlanTier>('all');
@@ -73,15 +76,17 @@ export default function App(): React.ReactElement {
 
   const refreshData = useCallback(async () => {
     if (!window.manageAccountApi) return;
-    const [list, sum, profiles] = await Promise.all([
+    const [list, sum, analytics, profiles] = await Promise.all([
       window.manageAccountApi.getAccounts(),
       window.manageAccountApi.getSummary(),
+      window.manageAccountApi.getUsageAnalytics(usageDays),
       window.manageAccountApi.scanChromeProfiles()
     ]);
     setAccounts(list);
     setSummary(sum);
+    setUsageAnalytics(analytics);
     setChromeProfiles(profiles);
-  }, []);
+  }, [usageDays]);
 
   useEffect(() => {
     void refreshData();
@@ -255,7 +260,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.6.0 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.7.0 · 9r Edition</div>
           </div>
         </div>
 
@@ -482,7 +487,12 @@ export default function App(): React.ReactElement {
                 onSetFarmRole={handleSetFarmRole}
               />
             ) : (
-              <UsageTable accounts={filteredAccounts} />
+              <UsageTable
+                accounts={filteredAccounts}
+                analytics={usageAnalytics}
+                days={usageDays}
+                onChangeDays={setUsageDays}
+              />
             )}
           </div>
         </main>

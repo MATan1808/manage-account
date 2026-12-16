@@ -140,6 +140,7 @@ async function createWindow(): Promise<void> {
 function registerIpcHandlers(): void {
   ipcMain.handle('accounts:list', () => db.getAllAccounts());
   ipcMain.handle('accounts:summary', () => db.getSummary());
+  ipcMain.handle('usage:analytics', (_e, days?: number) => db.getUsageAnalytics(days ?? 14));
 
   ipcMain.handle('accounts:create', (_e, input: CreateAccountInput) => {
     const created = db.createAccount(input);

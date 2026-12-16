@@ -145,9 +145,43 @@ export interface GoogleLoginResult {
   sessionPartition: string;
 }
 
+export interface DailyUsagePoint {
+  date: string;
+  ownerTokens: number;
+  othersTokens: number;
+  totalTokens: number;
+}
+
+export interface ModelUsagePoint {
+  modelId: string;
+  tokensUsed: number;
+}
+
+export interface RecentUsageItem {
+  id: string;
+  accountId: string;
+  email: string;
+  displayName: string;
+  modelId: string;
+  tokensUsed: number;
+  usedBy: string;
+  isOwner: boolean;
+  recordedAt: string;
+}
+
+export interface UsageAnalytics {
+  days: number;
+  todayTokens: number;
+  periodTotalTokens: number;
+  daily: DailyUsagePoint[];
+  byModel: ModelUsagePoint[];
+  recentLogs: RecentUsageItem[];
+}
+
 export interface ManageAccountApi {
   getAccounts: () => Promise<AccountRecord[]>;
   getSummary: () => Promise<DashboardSummary>;
+  getUsageAnalytics: (days?: number) => Promise<UsageAnalytics>;
   createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
   loginWithGoogle: () => Promise<GoogleLoginResult | null>;
   openGoogleSession: (accountId: string) => Promise<AccountRecord | null>;

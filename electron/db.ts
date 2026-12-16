@@ -10,11 +10,15 @@ import {
   AccountStatus,
   BillingType,
   CreateAccountInput,
+  DailyUsagePoint,
   DashboardSummary,
   FarmMemberInfo,
   FarmRole,
+  ModelUsagePoint,
   PlanTier,
-  UpdateAccountInput
+  RecentUsageItem,
+  UpdateAccountInput,
+  UsageAnalytics
 } from './types';
 
 export class AccountDatabase {
@@ -661,6 +665,114 @@ export class AccountDatabase {
       activeAntigravityEmail: activeAnti?.email ?? null,
       totalTokensOwner: accounts.reduce((sum, a) => sum + a.tokensUsedByOwner, 0),
       totalTokensOthers: accounts.reduce((sum, a) => sum + a.tokensUsedByOthers, 0)
+    };
+  }
+
+  getUsageAnalytics(days = 14): UsageAnalytics {
+    const safeDays = Math.max(1, Math.min(90, days));
+    const toLocalDateKey = (dt: Date) => {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+
+    const now = new Date();
+    const startDate = new Date(now);
+    startDate.setDate(startDate.getDate() - (safeDays - 1));
+    startDate.setHours(0, 0, 0, 0);
+    const startIso = startDate.toISOString();
+
+    const dailyMap = new Map<string, DailyUsagePoint>();
+    for (let i = 0; i < safeDays; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      const key = toLocalDateKey(d);
+      dailyMap.set(key, { date: key, ownerTokens: 0, othersTokens: 0, totalTokens: 0 });
+    }
+
+    const dailyRows = this.queryAll<{
+      day: string;
+      owner_tokens: number | null;
+      other_tokens: number | null;
+    }>(
+      `SELECT
+        strftime('%Y-%m-%d', recorded_at, 'localtime') AS day,
+        SUM(CASE WHEN is_owner = 1 THEN tokens_used ELSE 0 END) AS owner_tokens,
+        SUM(CASE WHEN is_owner = 0 THEN tokens_used ELSE 0 END) AS other_tokens
+       FROM usage_logs
+       WHERE recorded_at >= ?
+       GROUP BY strftime('%Y-%m-%d', recorded_at, 'localtime')
+       ORDER BY day ASC`,
+      [startIso]
+    );
+
+    for (const r of dailyRows) {
+      const ownerTokens = Number(r.owner_tokens ?? 0);
+      const othersTokens = Number(r.other_tokens ?? 0);
+      const existing = dailyMap.get(r.day);
+      if (existing) {
+        existing.ownerTokens = ownerTokens;
+        existing.othersTokens = othersTokens;
+        existing.totalTokens = ownerTokens + othersTokens;
+      }
+    }
+
+    const daily = Array.from(dailyMap.values());
+    const todayKey = toLocalDateKey(now);
+    const todayTokens = dailyMap.get(todayKey)?.totalTokens ?? 0;
+    const periodTotalTokens = daily.reduce((s, d) => s + d.totalTokens, 0);
+
+    const modelRows = this.queryAll<{ model_id: string; total: number | null }>(
+      `SELECT model_id, SUM(tokens_used) AS total
+       FROM usage_logs
+       WHERE recorded_at >= ?
+       GROUP BY model_id
+       ORDER BY total DESC`,
+      [startIso]
+    );
+    const byModel: ModelUsagePoint[] = modelRows.map((m) => ({
+      modelId: String(m.model_id),
+      tokensUsed: Number(m.total ?? 0)
+    }));
+
+    const logRows = this.queryAll<{
+      id: string;
+      account_id: string;
+      email: string;
+      display_name: string;
+      model_id: string;
+      tokens_used: number;
+      used_by: string;
+      is_owner: number;
+      recorded_at: string;
+    }>(
+      `SELECT l.id, l.account_id, a.email, a.display_name, l.model_id, l.tokens_used, l.used_by, l.is_owner, l.recorded_at
+       FROM usage_logs l
+       JOIN accounts a ON a.id = l.account_id
+       ORDER BY l.recorded_at DESC
+       LIMIT 30`
+    );
+
+    const recentLogs: RecentUsageItem[] = logRows.map((r) => ({
+      id: String(r.id),
+      accountId: String(r.account_id),
+      email: String(r.email),
+      displayName: String(r.display_name),
+      modelId: String(r.model_id),
+      tokensUsed: Number(r.tokens_used),
+      usedBy: String(r.used_by),
+      isOwner: Number(r.is_owner) === 1,
+      recordedAt: String(r.recorded_at)
+    }));
+
+    return {
+      days: safeDays,
+      todayTokens,
+      periodTotalTokens,
+      daily,
+      byModel,
+      recentLogs
     };
   }
 }
