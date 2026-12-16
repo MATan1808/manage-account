@@ -67,10 +67,10 @@ export const UsageTable: React.FC<UsageTableProps> = ({
             <span className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-orange-400" /> Tổng dồn 1 ngày (Hôm nay)
             </span>
-            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost1dUsd ?? 0)}</span>
+            <span className="font-semibold tabular-nums text-emerald-400">{fmtUsd(analytics?.cost1dUsd ?? 0)}</span>
           </div>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-semibold text-zinc-100">{fmt(analytics?.tokens1d ?? 0)}</span>
+            <span className="text-2xl font-semibold tabular-nums text-zinc-100">{fmt(analytics?.tokens1d ?? 0)}</span>
             <span className="text-[11px] text-zinc-500">tokens</span>
           </div>
         </div>
@@ -80,10 +80,10 @@ export const UsageTable: React.FC<UsageTableProps> = ({
             <span className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-sky-400" /> Tổng dồn 7 ngày
             </span>
-            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost7dUsd ?? 0)}</span>
+            <span className="font-semibold tabular-nums text-emerald-400">{fmtUsd(analytics?.cost7dUsd ?? 0)}</span>
           </div>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-semibold text-sky-400">{fmt(analytics?.tokens7d ?? 0)}</span>
+            <span className="text-2xl font-semibold tabular-nums text-sky-400">{fmt(analytics?.tokens7d ?? 0)}</span>
             <span className="text-[11px] text-zinc-500">tokens</span>
           </div>
         </div>
@@ -93,26 +93,26 @@ export const UsageTable: React.FC<UsageTableProps> = ({
             <span className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-indigo-400" /> Tổng dồn 30 ngày
             </span>
-            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost30dUsd ?? 0)}</span>
+            <span className="font-semibold tabular-nums text-emerald-400">{fmtUsd(analytics?.cost30dUsd ?? 0)}</span>
           </div>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-semibold text-indigo-400">{fmt(analytics?.tokens30d ?? 0)}</span>
+            <span className="text-2xl font-semibold tabular-nums text-indigo-400">{fmt(analytics?.tokens30d ?? 0)}</span>
             <span className="text-[11px] text-zinc-500">tokens</span>
           </div>
         </div>
       </div>
 
       {/* Live API Pricing Table (Per Model) */}
-      <div className="rounded-xl border border-emerald-500/25 bg-[#111513] p-4 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 pb-3">
+      <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2">
-            <DollarSign className="h-4 w-4 text-emerald-400" />
-            <span className="font-semibold text-emerald-300">
-              Bảng giá chi tiết từng Model ({pricing?.isLive ? 'OpenRouter Live API' : 'Baseline 2026'})
+            <DollarSign className="h-4 w-4 text-zinc-400" />
+            <span className="font-medium text-zinc-200">
+              Bảng giá từng Model ({pricing?.isLive ? 'OpenRouter Live API' : 'Baseline 2026'})
             </span>
             {pricing?.updatedAt && (
               <span className="text-[11px] text-zinc-500">
-                · Cập nhật: {new Date(pricing.updatedAt).toLocaleString('vi-VN')}
+                · Cập nhật {new Date(pricing.updatedAt).toLocaleString('vi-VN')}
               </span>
             )}
           </div>
@@ -120,7 +120,7 @@ export const UsageTable: React.FC<UsageTableProps> = ({
           <button
             onClick={handleRefreshPrice}
             disabled={refreshingPrice}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
           >
             <RefreshCw className={`h-3 w-3 ${refreshingPrice ? 'animate-spin' : ''}`} />
             {refreshingPrice ? 'Đang kéo giá...' : 'Cập nhật giá API'}
@@ -131,16 +131,16 @@ export const UsageTable: React.FC<UsageTableProps> = ({
           {perModelPrices.map((m) => (
             <div
               key={m.modelKey}
-              className="rounded-lg border border-zinc-800/80 bg-[#14161a] px-3 py-2.5"
+              className="rounded-lg border border-zinc-800/80 bg-[#15151a] px-3 py-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-semibold text-zinc-100">{m.label}</span>
-                <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span className="truncate font-medium text-zinc-200">{m.label}</span>
+                <span className="shrink-0 font-semibold tabular-nums text-emerald-400">
                   ${m.blendedPerMillionUsd}/1M
                 </span>
               </div>
-              <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-400">
-                <span>In: ${m.inputPerMillionUsd} · Out: ${m.outputPerMillionUsd}</span>
+              <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-zinc-400">
+                <span>In ${m.inputPerMillionUsd} · Out ${m.outputPerMillionUsd}</span>
                 <span className="truncate text-[10px] text-zinc-500">{m.source}</span>
               </div>
             </div>
@@ -199,7 +199,7 @@ export const UsageTable: React.FC<UsageTableProps> = ({
                 </span>
                 <div className="flex w-full max-w-[28px] flex-1 items-end">
                   <div
-                    className="flex w-full flex-col overflow-hidden rounded-t bg-zinc-800/40 transition-all"
+                    className="flex w-full flex-col overflow-hidden rounded-t bg-zinc-800/40 transition-colors"
                     style={{ height: `${totalPct}%` }}
                   >
                     {othersRatio > 0 && (
@@ -284,7 +284,7 @@ export const UsageTable: React.FC<UsageTableProps> = ({
       <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#121216]">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-800 bg-[#16161c] text-[11px] uppercase tracking-wider text-zinc-400">
+            <thead className="border-b border-zinc-800 bg-[#16161c] text-[11px] font-medium text-zinc-400">
               <tr>
                 <th className="px-4 py-3 font-medium">Tài khoản</th>
                 <th className="px-4 py-3 font-medium">Người giữ</th>
@@ -318,19 +318,19 @@ export const UsageTable: React.FC<UsageTableProps> = ({
                       </span>
                     </td>
 
-                    <td className="px-4 py-3 text-right font-medium text-sky-400">
+                    <td className="px-4 py-3 text-right font-medium tabular-nums text-sky-400">
                       {fmt(acc.tokensUsedByOwner)}
                     </td>
 
-                    <td className="px-4 py-3 text-right font-medium text-amber-400">
+                    <td className="px-4 py-3 text-right font-medium tabular-nums text-amber-400">
                       {fmt(acc.tokensUsedByOthers)}
                     </td>
 
-                    <td className="px-4 py-3 text-right font-semibold text-zinc-100">
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-zinc-100">
                       {fmt(total)}
                     </td>
 
-                    <td className="px-4 py-3 text-right font-semibold text-emerald-400">
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-400">
                       {fmtUsd(costUsd)}
                     </td>
                   </tr>

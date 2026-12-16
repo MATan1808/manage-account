@@ -30,7 +30,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
     <div className="overflow-hidden rounded-xl border border-zinc-800 bg-[#121216]">
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-zinc-800 bg-[#16161c] text-[11px] uppercase tracking-wider text-zinc-400">
+          <thead className="border-b border-zinc-800 bg-[#16161c] text-[11px] font-medium text-zinc-400">
             <tr>
               <th className="px-4 py-3 font-medium">Tài khoản</th>
               <th className="px-4 py-3 font-medium">Gói &amp; Loại</th>

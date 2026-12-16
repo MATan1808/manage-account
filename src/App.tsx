@@ -270,7 +270,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.8.1 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.8.2 · 9r Edition</div>
           </div>
         </div>
 
@@ -357,28 +357,28 @@ export default function App(): React.ReactElement {
             <button
               onClick={handleImport9Router}
               title="Nhập nhanh token Antigravity từ database 9Router trên máy"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-amber-300 hover:border-amber-500/60"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
             >
               <DatabaseZap className="h-3.5 w-3.5" /> Nhập từ 9Router
-            </button>
-            <button
-              onClick={handleSyncAll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/60"
-            >
-              <RefreshCw className="h-3.5 w-3.5 text-emerald-400" /> Đồng bộ tất cả
             </button>
             <button
               onClick={() => {
                 setEditingAccount(null);
                 setAccountModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
             >
               <Plus className="h-3.5 w-3.5" /> Gắn Chrome Profile
             </button>
             <button
+              onClick={handleSyncAll}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-500"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Đồng bộ tất cả
+            </button>
+            <button
               onClick={() => setConnectModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-orange-400"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-orange-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange-300"
             >
               <LogIn className="h-3.5 w-3.5" /> Đăng nhập Google
             </button>

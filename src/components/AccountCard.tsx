@@ -87,15 +87,15 @@ export const AccountCard: React.FC<AccountCardProps> = ({
     <div
       className={`rounded-xl border p-4 transition-colors ${
         account.isActiveAntigravity
-          ? 'border-orange-500/70 bg-[#181412] shadow-lg shadow-orange-950/20'
-          : 'border-zinc-800/90 bg-[#121216] hover:border-zinc-700'
+          ? 'border-orange-500/60 bg-[#171311]'
+          : 'border-zinc-800 bg-[#121216] hover:border-zinc-700'
       }`}
     >
       {/* Card Header (9Router style) */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500/20 to-indigo-500/20 text-sky-400">
-            <Zap className="h-4 w-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300">
+            <Zap className="h-4 w-4 text-orange-400" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -178,7 +178,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           quotaRows.map((row) => {
             const colors = getStatusColor(row.pct);
             return (
-              <div key={row.key} className="grid grid-cols-[170px_1fr_38px_80px] items-center gap-2.5 text-[11px]">
+              <div key={row.key} className="grid grid-cols-[196px_1fr_42px_84px] items-center gap-2.5 text-[11px]">
                 <div className="flex items-center gap-1.5 truncate text-zinc-300">
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${colors.dot}`} />
                   <span className="truncate">{row.label}</span>
@@ -188,8 +188,8 @@ export const AccountCard: React.FC<AccountCardProps> = ({
                   <div className={`h-full rounded-full ${colors.bar}`} style={{ width: `${row.pct}%` }} />
                 </div>
 
-                <span className={`text-right font-medium ${colors.text}`}>{row.pct}%</span>
-                <span className="text-right text-[10px] text-zinc-500">{row.resetText}</span>
+                <span className={`text-right font-medium tabular-nums ${colors.text}`}>{row.pct}%</span>
+                <span className="text-right text-[10px] tabular-nums text-zinc-500">{row.resetText}</span>
               </div>
             );
           })

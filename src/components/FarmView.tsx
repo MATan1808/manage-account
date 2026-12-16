@@ -162,7 +162,7 @@ export const FarmView: React.FC<FarmViewProps> = ({
       {/* Unassigned Accounts Quick Actions */}
       {unassigned.length > 0 && (
         <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
-          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <h3 className="mb-3 text-xs font-medium text-zinc-400">
             Tài khoản chưa phân loại Farm ({unassigned.length})
           </h3>
           <div className="space-y-2">

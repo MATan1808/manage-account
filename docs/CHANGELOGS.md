@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.8.2 (2026-12-16)
+- [IMPROVE] Tinh chỉnh giao diện theo chuẩn **Unslop & UI/UX Pro Max**: bỏ colored shadow/gradient trên thẻ, chuẩn hóa bảng màu trung tính, chuyển tiêu đề bảng sang Sentence case, thêm `tabular-nums` cho toàn bộ số liệu, nới cột tên model tránh cụt chữ (`196px`) và phân cấp lại nút trên Header.
+
 ## v1.8.1 (2026-12-16)
 - [IMPROVE] Hiển thị **Bảng giá chi tiết từng Model** (`Gemini 4 Hydrogen`, `Gemini 4 Carbon`, `Gemini 4 Neon`, `Orchestrator`, `Claude Sonnet 5.5`, `Claude Opus 5.5`) gồm giá Input / Output / Trung bình ($/1M tokens) và nguồn giá Live API.
 
