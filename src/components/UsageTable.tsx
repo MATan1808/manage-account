@@ -47,8 +47,7 @@ export const UsageTable: React.FC<UsageTableProps> = ({
   const maxModel = Math.max(1, ...byModel.map((m) => m.tokensUsed));
   const recentLogs = analytics?.recentLogs ?? [];
   const pricing = analytics?.pricing;
-  const geminiRate = pricing?.rates?.gemini;
-  const claudeRate = pricing?.rates?.claude;
+  const perModelPrices = pricing?.perModel ?? [];
 
   const handleRefreshPrice = async () => {
     setRefreshingPrice(true);
@@ -103,37 +102,21 @@ export const UsageTable: React.FC<UsageTableProps> = ({
         </div>
       </div>
 
-      {/* Live API Pricing Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-950/15 px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
-            <DollarSign className="h-4 w-4" />
-            Đơn giá quy đổi ({pricing?.isLive ? 'Live API' : 'Baseline 2026'}):
-          </span>
-          {geminiRate && (
-            <span className="text-zinc-300">
-              <b>Gemini:</b> ${geminiRate.blendedPerMillionUsd}/1M tok{' '}
-              <span className="text-zinc-500">
-                (In ${geminiRate.inputPerMillionUsd} · Out ${geminiRate.outputPerMillionUsd})
-              </span>
+      {/* Live API Pricing Table (Per Model) */}
+      <div className="rounded-xl border border-emerald-500/25 bg-[#111513] p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/15 pb-3">
+          <div className="flex items-center gap-2">
+            <DollarSign className="h-4 w-4 text-emerald-400" />
+            <span className="font-semibold text-emerald-300">
+              Bảng giá chi tiết từng Model ({pricing?.isLive ? 'OpenRouter Live API' : 'Baseline 2026'})
             </span>
-          )}
-          {claudeRate && (
-            <span className="text-zinc-300">
-              <b>Claude:</b> ${claudeRate.blendedPerMillionUsd}/1M tok{' '}
-              <span className="text-zinc-500">
-                (In ${claudeRate.inputPerMillionUsd} · Out ${claudeRate.outputPerMillionUsd})
+            {pricing?.updatedAt && (
+              <span className="text-[11px] text-zinc-500">
+                · Cập nhật: {new Date(pricing.updatedAt).toLocaleString('vi-VN')}
               </span>
-            </span>
-          )}
-        </div>
+            )}
+          </div>
 
-        <div className="flex items-center gap-3">
-          {pricing?.updatedAt && (
-            <span className="text-[11px] text-zinc-500">
-              Cập nhật: {new Date(pricing.updatedAt).toLocaleString('vi-VN')}
-            </span>
-          )}
           <button
             onClick={handleRefreshPrice}
             disabled={refreshingPrice}
@@ -142,6 +125,26 @@ export const UsageTable: React.FC<UsageTableProps> = ({
             <RefreshCw className={`h-3 w-3 ${refreshingPrice ? 'animate-spin' : ''}`} />
             {refreshingPrice ? 'Đang kéo giá...' : 'Cập nhật giá API'}
           </button>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {perModelPrices.map((m) => (
+            <div
+              key={m.modelKey}
+              className="rounded-lg border border-zinc-800/80 bg-[#14161a] px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-semibold text-zinc-100">{m.label}</span>
+                <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  ${m.blendedPerMillionUsd}/1M
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-400">
+                <span>In: ${m.inputPerMillionUsd} · Out: ${m.outputPerMillionUsd}</span>
+                <span className="truncate text-[10px] text-zinc-500">{m.source}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -673,7 +673,11 @@ export class AccountDatabase {
     const raw = this.getSetting('model_pricing_cache');
     if (raw) {
       try {
-        return JSON.parse(raw) as PricingSnapshot;
+        const parsed = JSON.parse(raw) as PricingSnapshot;
+        if (!parsed.perModel || parsed.perModel.length === 0) {
+          parsed.perModel = FALLBACK_PRICING_2026.perModel;
+        }
+        return parsed;
       } catch {
         // Fallback below
       }

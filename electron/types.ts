@@ -173,6 +173,7 @@ export interface PricingSnapshotInfo {
   source: string;
   isLive: boolean;
   rates: Record<string, ModelPricingRateInfo>;
+  perModel?: ModelPricingRateInfo[];
 }
 
 export interface RecentUsageItem {

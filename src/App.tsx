@@ -270,7 +270,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.8.0 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.8.1 · 9r Edition</div>
           </div>
         </div>
 

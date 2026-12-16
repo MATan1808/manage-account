@@ -1,5 +1,8 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.8.1 (2026-12-16)
+- [IMPROVE] Hiển thị **Bảng giá chi tiết từng Model** (`Gemini 4 Hydrogen`, `Gemini 4 Carbon`, `Gemini 4 Neon`, `Orchestrator`, `Claude Sonnet 5.5`, `Claude Opus 5.5`) gồm giá Input / Output / Trung bình ($/1M tokens) và nguồn giá Live API.
+
 ## v1.8.0 (2026-12-16)
 - [NEW] Tích hợp **Pricing Service** (`electron/pricingService.ts`) tự động kéo đơn giá token mới nhất từ OpenRouter Public API (`https://openrouter.ai/api/v1/models`) kèm nút **Cập nhật giá API** và fallback chuẩn 2026.
 - [NEW] Tính tổng dồn **Token & Chi phí USD** cho **1 ngày (Hôm nay)**, **7 ngày**, **30 ngày**, theo nhóm model và từng tài khoản trên Dashboard `Usage & Token`.
