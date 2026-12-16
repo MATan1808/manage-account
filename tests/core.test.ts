@@ -258,6 +258,12 @@ describe('OAuth2 PKCE Helpers (9Router-style flow)', () => {
     const analytics = db.getUsageAnalytics(7);
     expect(analytics.daily).toHaveLength(7);
     expect(analytics.todayTokens).toBe(250000);
+    expect(analytics.tokens1d).toBe(250000);
+    expect(analytics.tokens7d).toBe(250000);
+    expect(analytics.tokens30d).toBe(250000);
+    expect(analytics.cost1dUsd).toBeGreaterThan(0);
+    expect(analytics.cost7dUsd).toBeGreaterThan(0);
+    expect(analytics.cost30dUsd).toBeGreaterThan(0);
     expect(analytics.byModel[0].modelId).toBe('Gemini Models');
     expect(analytics.recentLogs).toHaveLength(1);
 

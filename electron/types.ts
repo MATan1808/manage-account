@@ -150,11 +150,29 @@ export interface DailyUsagePoint {
   ownerTokens: number;
   othersTokens: number;
   totalTokens: number;
+  costUsd: number;
 }
 
 export interface ModelUsagePoint {
   modelId: string;
   tokensUsed: number;
+  costUsd: number;
+}
+
+export interface ModelPricingRateInfo {
+  modelKey: string;
+  label: string;
+  inputPerMillionUsd: number;
+  outputPerMillionUsd: number;
+  blendedPerMillionUsd: number;
+  source: string;
+}
+
+export interface PricingSnapshotInfo {
+  updatedAt: string;
+  source: string;
+  isLive: boolean;
+  rates: Record<string, ModelPricingRateInfo>;
 }
 
 export interface RecentUsageItem {
@@ -172,7 +190,16 @@ export interface RecentUsageItem {
 export interface UsageAnalytics {
   days: number;
   todayTokens: number;
+  tokens1d: number;
+  tokens7d: number;
+  tokens30d: number;
+  cost1dUsd: number;
+  cost7dUsd: number;
+  cost30dUsd: number;
   periodTotalTokens: number;
+  periodCostUsd: number;
+  pricing: PricingSnapshotInfo;
+  accountCostsUsd: Record<string, number>;
   daily: DailyUsagePoint[];
   byModel: ModelUsagePoint[];
   recentLogs: RecentUsageItem[];
@@ -182,6 +209,7 @@ export interface ManageAccountApi {
   getAccounts: () => Promise<AccountRecord[]>;
   getSummary: () => Promise<DashboardSummary>;
   getUsageAnalytics: (days?: number) => Promise<UsageAnalytics>;
+  refreshPricing: () => Promise<PricingSnapshotInfo>;
   createAccount: (input: CreateAccountInput) => Promise<AccountRecord>;
   loginWithGoogle: () => Promise<GoogleLoginResult | null>;
   openGoogleSession: (accountId: string) => Promise<AccountRecord | null>;

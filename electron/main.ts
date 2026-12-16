@@ -16,6 +16,7 @@ import {
   openAndSyncAccountSession
 } from './googleSession';
 import { getDefault9RouterDbPath, readAntigravityFrom9Router } from './nineRouterImport';
+import { fetchLiveModelPricing } from './pricingService';
 import {
   buildGoogleAuthUrl,
   exchangeCodeForUser,
@@ -141,6 +142,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('accounts:list', () => db.getAllAccounts());
   ipcMain.handle('accounts:summary', () => db.getSummary());
   ipcMain.handle('usage:analytics', (_e, days?: number) => db.getUsageAnalytics(days ?? 14));
+  ipcMain.handle('pricing:refresh', async () => {
+    const live = await fetchLiveModelPricing();
+    db.savePricingSnapshot(live);
+    return live;
+  });
 
   ipcMain.handle('accounts:create', (_e, input: CreateAccountInput) => {
     const created = db.createAccount(input);
@@ -514,6 +520,11 @@ app.whenReady().then(async () => {
       broadcastAccounts();
     }
   });
+
+  // Fetch live model pricing once on startup in background
+  void fetchLiveModelPricing()
+    .then((live) => db.savePricingSnapshot(live))
+    .catch(() => undefined);
 
   // Safe background sync every 90 seconds (rate-limited, no Google API spam)
   syncTimer = setInterval(() => {

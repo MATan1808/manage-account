@@ -235,6 +235,16 @@ export default function App(): React.ReactElement {
     showToast('Đã cập nhật vai trò Farm');
   };
 
+  const handleRefreshPricing = async () => {
+    try {
+      const updated = await window.manageAccountApi.refreshPricing();
+      await refreshData();
+      showToast(`Đã cập nhật giá API mới nhất (${updated.source})`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không kéo được giá API mới nhất');
+    }
+  };
+
   const handleBundleConfirm = async (password?: string) => {
     if (bundleModal.mode === 'export') {
       const res = await window.manageAccountApi.exportProfiles({ accountIds: [], password });
@@ -260,7 +270,7 @@ export default function App(): React.ReactElement {
           </div>
           <div>
             <div className="text-sm font-semibold leading-tight text-zinc-100">Manage Account</div>
-            <div className="text-[10px] text-zinc-500">v1.7.0 · 9r Edition</div>
+            <div className="text-[10px] text-zinc-500">v1.8.0 · 9r Edition</div>
           </div>
         </div>
 
@@ -492,6 +502,7 @@ export default function App(): React.ReactElement {
                 analytics={usageAnalytics}
                 days={usageDays}
                 onChangeDays={setUsageDays}
+                onRefreshPricing={handleRefreshPricing}
               />
             )}
           </div>

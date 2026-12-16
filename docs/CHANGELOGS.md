@@ -1,5 +1,9 @@
 # Lịch sử Thay đổi (Changelog)
 
+## v1.8.0 (2026-12-16)
+- [NEW] Tích hợp **Pricing Service** (`electron/pricingService.ts`) tự động kéo đơn giá token mới nhất từ OpenRouter Public API (`https://openrouter.ai/api/v1/models`) kèm nút **Cập nhật giá API** và fallback chuẩn 2026.
+- [NEW] Tính tổng dồn **Token & Chi phí USD** cho **1 ngày (Hôm nay)**, **7 ngày**, **30 ngày**, theo nhóm model và từng tài khoản trên Dashboard `Usage & Token`.
+
 ## v1.7.0 (2026-12-16)
 - [NEW] Nâng cấp tab **Usage & Token Analytics** thành Dashboard trực quan chuẩn 9Router (`electron/db.ts` -> `getUsageAnalytics`, `src/components/UsageTable.tsx`):
   - KPI **Hôm nay**, **Tổng 7/14/30 ngày**, **Trung bình/ngày**.

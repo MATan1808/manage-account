@@ -1,5 +1,5 @@
-import React from 'react';
-import { BarChart3, Calendar, Clock, Cpu, UserCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { BarChart3, Calendar, Clock, Cpu, DollarSign, RefreshCw, UserCheck } from 'lucide-react';
 import type { AccountRecord, UsageAnalytics } from '../../electron/types';
 
 interface UsageTableProps {
@@ -7,12 +7,20 @@ interface UsageTableProps {
   analytics: UsageAnalytics | null;
   days: number;
   onChangeDays: (days: number) => void;
+  onRefreshPricing: () => Promise<void>;
 }
 
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
   return String(n);
+}
+
+function fmtUsd(usd: number): string {
+  if (usd >= 10) return `$${usd.toFixed(2)}`;
+  if (usd >= 0.01) return `$${usd.toFixed(2)}`;
+  if (usd > 0) return `$${usd.toFixed(4)}`;
+  return '$0.00';
 }
 
 function fmtShortDate(isoDate: string): string {
@@ -24,83 +32,150 @@ export const UsageTable: React.FC<UsageTableProps> = ({
   accounts,
   analytics,
   days,
-  onChangeDays
+  onChangeDays,
+  onRefreshPricing
 }) => {
+  const [refreshingPrice, setRefreshingPrice] = useState(false);
+
   const sortedAccounts = [...accounts].sort(
     (a, b) => b.tokensUsedByOwner + b.tokensUsedByOthers - (a.tokensUsedByOwner + a.tokensUsedByOthers)
   );
 
   const daily = analytics?.daily ?? [];
   const maxDaily = Math.max(1, ...daily.map((d) => d.totalTokens));
-  const avgDaily = daily.length > 0 ? Math.round((analytics?.periodTotalTokens ?? 0) / daily.length) : 0;
-
   const byModel = analytics?.byModel ?? [];
   const maxModel = Math.max(1, ...byModel.map((m) => m.tokensUsed));
-
   const recentLogs = analytics?.recentLogs ?? [];
+  const pricing = analytics?.pricing;
+  const geminiRate = pricing?.rates?.gemini;
+  const claudeRate = pricing?.rates?.claude;
+
+  const handleRefreshPrice = async () => {
+    setRefreshingPrice(true);
+    try {
+      await onRefreshPricing();
+    } finally {
+      setRefreshingPrice(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
-      {/* Period Selector & Daily KPIs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-[#121216] p-4">
-        <div className="flex flex-wrap items-center gap-6">
-          <div>
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-              <Calendar className="h-3.5 w-3.5 text-orange-400" /> Hôm nay
-            </div>
-            <div className="mt-1 text-xl font-semibold text-zinc-100">
-              {fmt(analytics?.todayTokens ?? 0)}
-            </div>
+      {/* 1d / 7d / 30d Cumulative Token + USD Cards */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-orange-400" /> Tổng dồn 1 ngày (Hôm nay)
+            </span>
+            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost1dUsd ?? 0)}</span>
           </div>
-
-          <div className="h-8 w-px bg-zinc-800" />
-
-          <div>
-            <div className="text-[11px] text-zinc-400">Tổng {days} ngày gần nhất</div>
-            <div className="mt-1 text-xl font-semibold text-sky-400">
-              {fmt(analytics?.periodTotalTokens ?? 0)}
-            </div>
-          </div>
-
-          <div className="h-8 w-px bg-zinc-800" />
-
-          <div>
-            <div className="text-[11px] text-zinc-400">Trung bình / ngày</div>
-            <div className="mt-1 text-xl font-semibold text-emerald-400">{fmt(avgDaily)}</div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-semibold text-zinc-100">{fmt(analytics?.tokens1d ?? 0)}</span>
+            <span className="text-[11px] text-zinc-500">tokens</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#0d0d11] p-1 text-xs">
-          {[7, 14, 30].map((d) => (
-            <button
-              key={d}
-              onClick={() => onChangeDays(d)}
-              className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                days === d
-                  ? 'bg-orange-500 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {d} ngày
-            </button>
-          ))}
+        <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-sky-400" /> Tổng dồn 7 ngày
+            </span>
+            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost7dUsd ?? 0)}</span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-semibold text-sky-400">{fmt(analytics?.tokens7d ?? 0)}</span>
+            <span className="text-[11px] text-zinc-500">tokens</span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-indigo-400" /> Tổng dồn 30 ngày
+            </span>
+            <span className="font-semibold text-emerald-400">{fmtUsd(analytics?.cost30dUsd ?? 0)}</span>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-semibold text-indigo-400">{fmt(analytics?.tokens30d ?? 0)}</span>
+            <span className="text-[11px] text-zinc-500">tokens</span>
+          </div>
         </div>
       </div>
 
-      {/* Daily Bar Chart (9Router style) */}
+      {/* Live API Pricing Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-950/15 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+            <DollarSign className="h-4 w-4" />
+            Đơn giá quy đổi ({pricing?.isLive ? 'Live API' : 'Baseline 2026'}):
+          </span>
+          {geminiRate && (
+            <span className="text-zinc-300">
+              <b>Gemini:</b> ${geminiRate.blendedPerMillionUsd}/1M tok{' '}
+              <span className="text-zinc-500">
+                (In ${geminiRate.inputPerMillionUsd} · Out ${geminiRate.outputPerMillionUsd})
+              </span>
+            </span>
+          )}
+          {claudeRate && (
+            <span className="text-zinc-300">
+              <b>Claude:</b> ${claudeRate.blendedPerMillionUsd}/1M tok{' '}
+              <span className="text-zinc-500">
+                (In ${claudeRate.inputPerMillionUsd} · Out ${claudeRate.outputPerMillionUsd})
+              </span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          {pricing?.updatedAt && (
+            <span className="text-[11px] text-zinc-500">
+              Cập nhật: {new Date(pricing.updatedAt).toLocaleString('vi-VN')}
+            </span>
+          )}
+          <button
+            onClick={handleRefreshPrice}
+            disabled={refreshingPrice}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-zinc-900 px-3 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/15 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3 w-3 ${refreshingPrice ? 'animate-spin' : ''}`} />
+            {refreshingPrice ? 'Đang kéo giá...' : 'Cập nhật giá API'}
+          </button>
+        </div>
+      </div>
+
+      {/* Daily Bar Chart */}
       <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <BarChart3 className="h-4 w-4 text-orange-400" />
-            Biểu đồ tiêu hao Token theo ngày ({days} ngày)
+            Biểu đồ tiêu hao Token &amp; Giá trị USD theo ngày ({days} ngày)
           </div>
-          <div className="flex items-center gap-4 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Anh Tân
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Người khác
-            </span>
+
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 text-[11px] text-zinc-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Anh Tân
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Người khác
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#0d0d11] p-0.5 text-[11px]">
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => onChangeDays(d)}
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                    days === d ? 'bg-orange-500 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {d} ngày
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -113,11 +188,11 @@ export const UsageTable: React.FC<UsageTableProps> = ({
             return (
               <div
                 key={d.date}
-                title={`${d.date}\nAnh Tân: ${fmt(d.ownerTokens)}\nNgười khác: ${fmt(d.othersTokens)}\nTổng: ${fmt(d.totalTokens)}`}
+                title={`${d.date}\nAnh Tân: ${fmt(d.ownerTokens)}\nNgười khác: ${fmt(d.othersTokens)}\nTổng: ${fmt(d.totalTokens)} (${fmtUsd(d.costUsd)})`}
                 className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
               >
-                <span className="text-[9px] text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100">
-                  {d.totalTokens > 0 ? fmt(d.totalTokens) : ''}
+                <span className="text-[9px] text-emerald-400 opacity-0 transition-opacity group-hover:opacity-100">
+                  {d.totalTokens > 0 ? fmtUsd(d.costUsd) : ''}
                 </span>
                 <div className="flex w-full max-w-[28px] flex-1 items-end">
                   <div
@@ -141,7 +216,6 @@ export const UsageTable: React.FC<UsageTableProps> = ({
 
       {/* Model Breakdown + Recent Logs */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {/* Model Breakdown */}
         <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Cpu className="h-4 w-4 text-indigo-400" />
@@ -157,7 +231,9 @@ export const UsageTable: React.FC<UsageTableProps> = ({
                   <div key={m.modelId} className="space-y-1 text-xs">
                     <div className="flex justify-between text-zinc-300">
                       <span className="truncate">{m.modelId}</span>
-                      <span className="font-medium text-zinc-100">{fmt(m.tokensUsed)}</span>
+                      <span className="font-medium text-zinc-100">
+                        {fmt(m.tokensUsed)} · <span className="text-emerald-400">{fmtUsd(m.costUsd)}</span>
+                      </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
                       <div className="h-full rounded-full bg-indigo-500" style={{ width: `${pct}%` }} />
@@ -169,7 +245,6 @@ export const UsageTable: React.FC<UsageTableProps> = ({
           )}
         </div>
 
-        {/* Recent Usage Logs */}
         <div className="rounded-xl border border-zinc-800 bg-[#121216] p-4">
           <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Clock className="h-4 w-4 text-emerald-400" />
@@ -213,12 +288,13 @@ export const UsageTable: React.FC<UsageTableProps> = ({
                 <th className="px-4 py-3 text-right font-medium">Anh Tân dùng</th>
                 <th className="px-4 py-3 text-right font-medium">Người khác dùng</th>
                 <th className="px-4 py-3 text-right font-medium">Tổng tiêu hao</th>
-                <th className="px-4 py-3 text-right font-medium">Đồng bộ gần nhất</th>
+                <th className="px-4 py-3 text-right font-medium">Quy đổi (USD)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/70">
               {sortedAccounts.map((acc) => {
                 const total = acc.tokensUsedByOwner + acc.tokensUsedByOthers;
+                const costUsd = analytics?.accountCostsUsd?.[acc.id] ?? 0;
                 return (
                   <tr key={acc.id} className="hover:bg-zinc-900/60">
                     <td className="px-4 py-3">
@@ -251,8 +327,8 @@ export const UsageTable: React.FC<UsageTableProps> = ({
                       {fmt(total)}
                     </td>
 
-                    <td className="px-4 py-3 text-right text-[11px] text-zinc-500">
-                      {acc.lastSyncedAt ? new Date(acc.lastSyncedAt).toLocaleTimeString('vi-VN') : '—'}
+                    <td className="px-4 py-3 text-right font-semibold text-emerald-400">
+                      {fmtUsd(costUsd)}
                     </td>
                   </tr>
                 );

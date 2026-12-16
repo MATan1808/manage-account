@@ -5,6 +5,7 @@ const api: ManageAccountApi = {
   getAccounts: () => ipcRenderer.invoke('accounts:list'),
   getSummary: () => ipcRenderer.invoke('accounts:summary'),
   getUsageAnalytics: (days) => ipcRenderer.invoke('usage:analytics', days),
+  refreshPricing: () => ipcRenderer.invoke('pricing:refresh'),
   createAccount: (input) => ipcRenderer.invoke('accounts:create', input),
   loginWithGoogle: () => ipcRenderer.invoke('google:login'),
   openGoogleSession: (accountId) => ipcRenderer.invoke('google:openSession', accountId),

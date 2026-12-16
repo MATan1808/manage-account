@@ -4,6 +4,7 @@ import initSqlJs, { Database } from 'sql.js';
 import { v4 as uuidv4 } from 'uuid';
 import { AntigravityQuotaResult } from './antigravityQuota';
 import { ANTIGRAVITY_MODEL_CATALOG, isModelAvailableForTier } from './catalog';
+import { estimateTokensCostUsd, FALLBACK_PRICING_2026, PricingSnapshot } from './pricingService';
 import {
   AccountModel,
   AccountRecord,
@@ -668,7 +669,24 @@ export class AccountDatabase {
     };
   }
 
+  getPricingSnapshot(): PricingSnapshot {
+    const raw = this.getSetting('model_pricing_cache');
+    if (raw) {
+      try {
+        return JSON.parse(raw) as PricingSnapshot;
+      } catch {
+        // Fallback below
+      }
+    }
+    return FALLBACK_PRICING_2026;
+  }
+
+  savePricingSnapshot(snapshot: PricingSnapshot): void {
+    this.setSetting('model_pricing_cache', JSON.stringify(snapshot));
+  }
+
   getUsageAnalytics(days = 14): UsageAnalytics {
+    const pricing = this.getPricingSnapshot();
     const safeDays = Math.max(1, Math.min(90, days));
     const toLocalDateKey = (dt: Date) => {
       const y = dt.getFullYear();
@@ -678,63 +696,114 @@ export class AccountDatabase {
     };
 
     const now = new Date();
-    const startDate = new Date(now);
-    startDate.setDate(startDate.getDate() - (safeDays - 1));
-    startDate.setHours(0, 0, 0, 0);
-    const startIso = startDate.toISOString();
+    const start30 = new Date(now);
+    start30.setDate(start30.getDate() - 29);
+    start30.setHours(0, 0, 0, 0);
+
+    const startPeriod = new Date(now);
+    startPeriod.setDate(startPeriod.getDate() - (safeDays - 1));
+    startPeriod.setHours(0, 0, 0, 0);
+
+    const queryStart = (safeDays > 30 ? startPeriod : start30).toISOString();
 
     const dailyMap = new Map<string, DailyUsagePoint>();
     for (let i = 0; i < safeDays; i++) {
-      const d = new Date(startDate);
-      d.setDate(startDate.getDate() + i);
+      const d = new Date(startPeriod);
+      d.setDate(startPeriod.getDate() + i);
       const key = toLocalDateKey(d);
-      dailyMap.set(key, { date: key, ownerTokens: 0, othersTokens: 0, totalTokens: 0 });
+      dailyMap.set(key, { date: key, ownerTokens: 0, othersTokens: 0, totalTokens: 0, costUsd: 0 });
     }
 
-    const dailyRows = this.queryAll<{
+    // Fetch raw logs in window so cost per model is exact
+    const rawLogs = this.queryAll<{
+      account_id: string;
+      model_id: string;
+      tokens_used: number;
+      is_owner: number;
       day: string;
-      owner_tokens: number | null;
-      other_tokens: number | null;
     }>(
       `SELECT
-        strftime('%Y-%m-%d', recorded_at, 'localtime') AS day,
-        SUM(CASE WHEN is_owner = 1 THEN tokens_used ELSE 0 END) AS owner_tokens,
-        SUM(CASE WHEN is_owner = 0 THEN tokens_used ELSE 0 END) AS other_tokens
+        account_id,
+        model_id,
+        tokens_used,
+        is_owner,
+        strftime('%Y-%m-%d', recorded_at, 'localtime') AS day
        FROM usage_logs
-       WHERE recorded_at >= ?
-       GROUP BY strftime('%Y-%m-%d', recorded_at, 'localtime')
-       ORDER BY day ASC`,
-      [startIso]
+       WHERE recorded_at >= ?`,
+      [queryStart]
     );
 
-    for (const r of dailyRows) {
-      const ownerTokens = Number(r.owner_tokens ?? 0);
-      const othersTokens = Number(r.other_tokens ?? 0);
-      const existing = dailyMap.get(r.day);
-      if (existing) {
-        existing.ownerTokens = ownerTokens;
-        existing.othersTokens = othersTokens;
-        existing.totalTokens = ownerTokens + othersTokens;
+    const todayKey = toLocalDateKey(now);
+    const d7Start = new Date(now);
+    d7Start.setDate(d7Start.getDate() - 6);
+    const d7Key = toLocalDateKey(d7Start);
+    const d30Key = toLocalDateKey(start30);
+    const periodKey = toLocalDateKey(startPeriod);
+
+    let tokens1d = 0;
+    let tokens7d = 0;
+    let tokens30d = 0;
+    let cost1dUsd = 0;
+    let cost7dUsd = 0;
+    let cost30dUsd = 0;
+
+    const modelAgg = new Map<string, { tokens: number; cost: number }>();
+
+    for (const r of rawLogs) {
+      const tokens = Number(r.tokens_used ?? 0);
+      const cost = estimateTokensCostUsd(String(r.model_id), tokens, pricing);
+      const day = String(r.day);
+
+      if (day === todayKey) {
+        tokens1d += tokens;
+        cost1dUsd += cost;
+      }
+      if (day >= d7Key) {
+        tokens7d += tokens;
+        cost7dUsd += cost;
+      }
+      if (day >= d30Key) {
+        tokens30d += tokens;
+        cost30dUsd += cost;
+      }
+
+      if (day >= periodKey) {
+        const cur = modelAgg.get(String(r.model_id)) ?? { tokens: 0, cost: 0 };
+        cur.tokens += tokens;
+        cur.cost += cost;
+        modelAgg.set(String(r.model_id), cur);
+      }
+
+      const dp = dailyMap.get(day);
+      if (dp) {
+        if (Number(r.is_owner) === 1) {
+          dp.ownerTokens += tokens;
+        } else {
+          dp.othersTokens += tokens;
+        }
+        dp.totalTokens += tokens;
+        dp.costUsd += cost;
       }
     }
 
-    const daily = Array.from(dailyMap.values());
-    const todayKey = toLocalDateKey(now);
-    const todayTokens = dailyMap.get(todayKey)?.totalTokens ?? 0;
-    const periodTotalTokens = daily.reduce((s, d) => s + d.totalTokens, 0);
-
-    const modelRows = this.queryAll<{ model_id: string; total: number | null }>(
-      `SELECT model_id, SUM(tokens_used) AS total
-       FROM usage_logs
-       WHERE recorded_at >= ?
-       GROUP BY model_id
-       ORDER BY total DESC`,
-      [startIso]
+    // All-time cost per account
+    const allLogsForAcc = this.queryAll<{ account_id: string; model_id: string; tokens_used: number }>(
+      'SELECT account_id, model_id, tokens_used FROM usage_logs'
     );
-    const byModel: ModelUsagePoint[] = modelRows.map((m) => ({
-      modelId: String(m.model_id),
-      tokensUsed: Number(m.total ?? 0)
-    }));
+    const accountCostsUsd: Record<string, number> = {};
+    for (const r of allLogsForAcc) {
+      const accId = String(r.account_id);
+      const cost = estimateTokensCostUsd(String(r.model_id), Number(r.tokens_used ?? 0), pricing);
+      accountCostsUsd[accId] = (accountCostsUsd[accId] ?? 0) + cost;
+    }
+
+    const daily = Array.from(dailyMap.values());
+    const periodTotalTokens = daily.reduce((s, d) => s + d.totalTokens, 0);
+    const periodCostUsd = daily.reduce((s, d) => s + d.costUsd, 0);
+
+    const byModel: ModelUsagePoint[] = Array.from(modelAgg.entries())
+      .map(([modelId, agg]) => ({ modelId, tokensUsed: agg.tokens, costUsd: agg.cost }))
+      .sort((a, b) => b.tokensUsed - a.tokensUsed);
 
     const logRows = this.queryAll<{
       id: string;
@@ -768,8 +837,17 @@ export class AccountDatabase {
 
     return {
       days: safeDays,
-      todayTokens,
+      todayTokens: tokens1d,
+      tokens1d,
+      tokens7d,
+      tokens30d,
+      cost1dUsd,
+      cost7dUsd,
+      cost30dUsd,
       periodTotalTokens,
+      periodCostUsd,
+      pricing,
+      accountCostsUsd,
       daily,
       byModel,
       recentLogs
